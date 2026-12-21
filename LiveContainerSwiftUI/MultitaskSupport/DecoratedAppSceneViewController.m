@@ -19,6 +19,7 @@
 // 0 = floating, 1 = snapped to top half, 2 = snapped to bottom half
 @property(nonatomic) NSInteger splitPosition;
 @property(nonatomic) UIView *splitDivider;
+@property(nonatomic) UIView *splitControls;
 @end
 
 static NSMutableArray<DecoratedAppSceneViewController *> *LCSplitWindowRegistry(void) {
@@ -204,6 +205,24 @@ static NSMutableArray<DecoratedAppSceneViewController *> *LCSplitWindowRegistry(
     [dividerTap requireGestureRecognizerToFail:dividerDoubleTap];
     [self.splitDivider addGestureRecognizer:dividerTap];
     [self.view addSubview:self.splitDivider];
+    // Traffic-light controls shown while split (title bar is hidden then):
+    // red = close app, yellow = leave split back to floating window,
+    // green = maximize / restore.
+    self.splitControls = [[UIView alloc] initWithFrame:CGRectMake(8, 8, 76, 28)];
+    self.splitControls.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.35];
+    self.splitControls.layer.cornerRadius = 14;
+    self.splitControls.hidden = YES;
+    NSArray<UIColor *> *dotColors = @[UIColor.systemRedColor, UIColor.systemYellowColor, UIColor.systemGreenColor];
+    NSArray<NSString *> *dotActions = @[@"closeWindow", @"exitSplitScreen", @"toggleMaximizeFromSplit"];
+    for (NSInteger i = 0; i < 3; i++) {
+        UIButton *dot = [UIButton buttonWithType:UIButtonTypeCustom];
+        dot.frame = CGRectMake(6 + i * 24, 4, 20, 20);
+        dot.backgroundColor = dotColors[i];
+        dot.layer.cornerRadius = 10;
+        [dot addTarget:self action:NSSelectorFromString(dotActions[i]) forControlEvents:UIControlEventTouchUpInside];
+        [self.splitControls addSubview:dot];
+    }
+    [self.view addSubview:self.splitControls];
 
     self.view.layer.borderWidth = _isMaximized ? 0.0 : 1.0;
     self.view.layer.borderColor = UIColor.secondarySystemBackgroundColor.CGColor;
@@ -336,17 +355,24 @@ static NSMutableArray<DecoratedAppSceneViewController *> *LCSplitWindowRegistry(
 - (void)layoutSplitDivider {
     if (self.splitPosition == 0) {
         self.splitDivider.hidden = YES;
+        self.splitControls.hidden = YES;
         return;
     }
-    self.splitDivider.hidden = NO;
+    // One divider only, on the top window's bottom edge, as a centered
+    // floating pill so it does not cover the apps' own buttons.
+    self.splitDivider.hidden = self.splitPosition != 1;
     CGFloat width = self.view.bounds.size.width;
     CGFloat height = self.view.bounds.size.height;
-    CGFloat dividerHeight = 24;
-    CGFloat y = self.splitPosition == 1 ? height - dividerHeight : 0;
-    self.splitDivider.frame = CGRectMake(0, y, width, dividerHeight);
+    self.splitDivider.frame = CGRectMake(0, height - 14, width, 28);
+    self.splitDivider.backgroundColor = UIColor.clearColor;
+    self.splitDivider.layer.cornerRadius = 0;
     UIView *pill = self.splitDivider.subviews.firstObject;
-    pill.center = CGPointMake(width / 2, dividerHeight / 2);
+    pill.backgroundColor = [UIColor.systemGrayColor colorWithAlphaComponent:0.7];
+    pill.center = CGPointMake(width / 2, 14);
     [self.view bringSubviewToFront:self.splitDivider];
+    self.splitControls.hidden = NO;
+    self.splitControls.frame = CGRectMake(8, 8, 76, 28);
+    [self.view bringSubviewToFront:self.splitControls];
 }
 
 - (void)applySplitFramesWithTopHeight:(CGFloat)topHeight {
@@ -408,12 +434,21 @@ static NSMutableArray<DecoratedAppSceneViewController *> *LCSplitWindowRegistry(
     }];
 }
 
+- (void)toggleMaximizeFromSplit {
+    NSInteger position = self.splitPosition;
+    [self exitSplitScreen];
+    if (position != 0) {
+        [self maximizeWindow];
+    }
+}
+
 - (void)exitSplitScreen {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"LCSplitPositions"];
     for (DecoratedAppSceneViewController *window in [LCSplitWindowRegistry() copy]) {
         if (window.splitPosition == 0) continue;
         window.splitPosition = 0;
         window.splitDivider.hidden = YES;
+        window.splitControls.hidden = YES;
         window.view.layer.borderWidth = 1;
         window.view.layer.cornerRadius = 10;
         CGRect safeFrame = UIEdgeInsetsInsetRect(window.view.window.frame, window.view.window.safeAreaInsets);
@@ -662,6 +697,7 @@ static NSMutableArray<DecoratedAppSceneViewController *> *LCSplitWindowRegistry(
             // dragged away from the edge: back to a floating window
             self.splitPosition = 0;
             self.splitDivider.hidden = YES;
+            self.splitControls.hidden = YES;
             self.view.layer.borderWidth = 1;
             self.resizeHandle.alpha = 1;
             [self updateVerticalConstraints];
@@ -697,6 +733,12 @@ static NSMutableArray<DecoratedAppSceneViewController *> *LCSplitWindowRegistry(
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (self.splitPosition != 0) {
+        for (DecoratedAppSceneViewController *window in LCSplitWindowRegistry()) {
+            window.view.layer.borderWidth = window == self ? 1.5 : 0;
+            window.view.layer.borderColor = UIColor.systemBlueColor.CGColor;
+        }
+    }
     [super touchesBegan:touches withEvent:event];
     // FIXME: how to bring view to front when touching the passthrough view?
     [self.view.superview bringSubviewToFront:self.view];

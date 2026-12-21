@@ -353,26 +353,28 @@ static NSMutableArray<DecoratedAppSceneViewController *> *LCSplitWindowRegistry(
 }
 
 - (void)layoutSplitDivider {
-    if (self.splitPosition == 0) {
+    if (self.splitPosition == 0 || !self.view.superview) {
         self.splitDivider.hidden = YES;
         self.splitControls.hidden = YES;
         return;
     }
-    // One divider only, on the top window's bottom edge, as a centered
-    // floating pill so it does not cover the apps' own buttons.
+    UIView *host = self.view.superview;
+    if (self.splitDivider.superview != host) [host addSubview:self.splitDivider];
+    if (self.splitControls.superview != host) [host addSubview:self.splitControls];
+    // One divider only, straddling the boundary, above both app scenes.
     self.splitDivider.hidden = self.splitPosition != 1;
-    CGFloat width = self.view.bounds.size.width;
-    CGFloat height = self.view.bounds.size.height;
-    self.splitDivider.frame = CGRectMake(0, height - 14, width, 28);
+    self.splitDivider.frame = CGRectMake(CGRectGetMinX(self.view.frame),
+                                         CGRectGetMaxY(self.view.frame) - 14,
+                                         self.view.frame.size.width, 28);
     self.splitDivider.backgroundColor = UIColor.clearColor;
-    self.splitDivider.layer.cornerRadius = 0;
     UIView *pill = self.splitDivider.subviews.firstObject;
-    pill.backgroundColor = [UIColor.systemGrayColor colorWithAlphaComponent:0.7];
-    pill.center = CGPointMake(width / 2, 14);
-    [self.view bringSubviewToFront:self.splitDivider];
+    pill.backgroundColor = [UIColor.systemGrayColor colorWithAlphaComponent:0.85];
+    pill.center = CGPointMake(self.view.frame.size.width / 2, 14);
+    [host bringSubviewToFront:self.splitDivider];
     self.splitControls.hidden = NO;
-    self.splitControls.frame = CGRectMake(8, 8, 76, 28);
-    [self.view bringSubviewToFront:self.splitControls];
+    self.splitControls.frame = CGRectMake(CGRectGetMinX(self.view.frame) + 8,
+                                          CGRectGetMinY(self.view.frame) + 8, 76, 28);
+    [host bringSubviewToFront:self.splitControls];
 }
 
 - (void)applySplitFramesWithTopHeight:(CGFloat)topHeight {
@@ -458,7 +460,10 @@ static NSMutableArray<DecoratedAppSceneViewController *> *LCSplitWindowRegistry(
                                        safeFrame.origin.y + (safeFrame.size.height - height) / 2,
                                        width, height);
         [window updateOriginalFrame];
+        window.navigationBar.hidden = NO;
+        window.resizeHandle.alpha = 1;
         [window updateVerticalConstraints];
+        [window.view setNeedsLayout];
     }
 }
 
@@ -733,12 +738,6 @@ static NSMutableArray<DecoratedAppSceneViewController *> *LCSplitWindowRegistry(
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (self.splitPosition != 0) {
-        for (DecoratedAppSceneViewController *window in LCSplitWindowRegistry()) {
-            window.view.layer.borderWidth = window == self ? 1.5 : 0;
-            window.view.layer.borderColor = UIColor.systemBlueColor.CGColor;
-        }
-    }
     [super touchesBegan:touches withEvent:event];
     // FIXME: how to bring view to front when touching the passthrough view?
     [self.view.superview bringSubviewToFront:self.view];

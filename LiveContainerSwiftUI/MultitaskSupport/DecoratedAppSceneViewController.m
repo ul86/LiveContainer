@@ -18,7 +18,15 @@
 @property(nonatomic) bool isAppTerminationRequested;
 // 0 = floating, 1 = snapped to top half, 2 = snapped to bottom half
 @property(nonatomic) NSInteger splitPosition;
+@property(nonatomic) UIView *splitDivider;
 @end
+
+static NSMutableArray<DecoratedAppSceneViewController *> *LCSplitWindowRegistry(void) {
+    static NSMutableArray *registry;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ registry = [NSMutableArray array]; });
+    return registry;
+}
 
 @implementation DecoratedAppSceneViewController
 - (instancetype)initWindowName:(NSString*)windowName bundleId:(NSString*)bundleId dataUUID:(NSString*)dataUUID rootVC:(UIViewController*)rootVC {
@@ -35,6 +43,7 @@
     [self setupDecoratedView];
     
     [MultitaskDockManager.shared addRunningApp:windowName appUUID:dataUUID view:self.view];
+    [LCSplitWindowRegistry() addObject:self];
     
     NSArray *menuItems = @[
         [UIAction actionWithTitle:@"lc.multitask.copyPid".loc image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil handler:^(UIAction * _Nonnull action) {
@@ -166,6 +175,24 @@
     [self.resizeHandle addGestureRecognizer:resizeGesture];
     [self.view addSubview:self.resizeHandle];
     
+    // Split divider: pill handle on the shared edge, drag to resize both windows,
+    // double-tap to leave split screen. Hidden unless snapped.
+    self.splitDivider = [[UIView alloc] initWithFrame:CGRectZero];
+    self.splitDivider.backgroundColor = UIColor.clearColor;
+    self.splitDivider.hidden = YES;
+    UIView *pill = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 56, 5)];
+    pill.backgroundColor = [UIColor.systemGrayColor colorWithAlphaComponent:0.8];
+    pill.layer.cornerRadius = 2.5;
+    pill.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin |
+                            UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+    [self.splitDivider addSubview:pill];
+    UIPanGestureRecognizer *dividerPan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(moveSplitDivider:)];
+    [self.splitDivider addGestureRecognizer:dividerPan];
+    UITapGestureRecognizer *dividerDoubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(exitSplitScreen)];
+    dividerDoubleTap.numberOfTapsRequired = 2;
+    [self.splitDivider addGestureRecognizer:dividerDoubleTap];
+    [self.view addSubview:self.splitDivider];
+
     self.view.layer.borderWidth = _isMaximized ? 0.0 : 1.0;
     self.view.layer.borderColor = UIColor.secondarySystemBackgroundColor.CGColor;
     
@@ -285,26 +312,106 @@
     } completion:nil];
 }
 
+- (DecoratedAppSceneViewController *)splitPartner {
+    for (DecoratedAppSceneViewController *other in LCSplitWindowRegistry()) {
+        if (other != self && other.splitPosition != 0 && other.splitPosition != self.splitPosition) {
+            return other;
+        }
+    }
+    return nil;
+}
+
+- (void)layoutSplitDivider {
+    if (self.splitPosition == 0) {
+        self.splitDivider.hidden = YES;
+        return;
+    }
+    self.splitDivider.hidden = NO;
+    CGFloat width = self.view.bounds.size.width;
+    CGFloat height = self.view.bounds.size.height;
+    CGFloat dividerHeight = 24;
+    CGFloat y = self.splitPosition == 1 ? height - dividerHeight : 0;
+    self.splitDivider.frame = CGRectMake(0, y, width, dividerHeight);
+    UIView *pill = self.splitDivider.subviews.firstObject;
+    pill.center = CGPointMake(width / 2, dividerHeight / 2);
+    [self.view bringSubviewToFront:self.splitDivider];
+}
+
+- (void)applySplitFramesWithTopHeight:(CGFloat)topHeight {
+    CGRect safeFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
+    CGFloat gap = 2.0;
+    topHeight = MAX(safeFrame.size.height * 0.15, MIN(safeFrame.size.height * 0.85, topHeight));
+    DecoratedAppSceneViewController *top = self.splitPosition == 1 ? self : [self splitPartner];
+    DecoratedAppSceneViewController *bottom = self.splitPosition == 2 ? self : [self splitPartner];
+    if (top) {
+        top.view.frame = CGRectMake(safeFrame.origin.x, safeFrame.origin.y, safeFrame.size.width, topHeight);
+        [top updateOriginalFrame];
+        [top layoutSplitDivider];
+    }
+    if (bottom) {
+        bottom.view.frame = CGRectMake(safeFrame.origin.x,
+                                       safeFrame.origin.y + topHeight + gap,
+                                       safeFrame.size.width,
+                                       safeFrame.size.height - topHeight - gap);
+        [bottom updateOriginalFrame];
+        [bottom layoutSplitDivider];
+    }
+}
+
+- (void)moveSplitDivider:(UIPanGestureRecognizer *)sender {
+    if (self.splitPosition == 0) return;
+    CGPoint point = [sender translationInView:self.view];
+    [sender setTranslation:CGPointZero inView:self.view];
+    CGRect safeFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
+    CGFloat currentTopHeight = self.splitPosition == 1
+        ? self.view.frame.size.height
+        : CGRectGetMinY(self.view.frame) - safeFrame.origin.y - 2.0;
+    [self applySplitFramesWithTopHeight:currentTopHeight + point.y];
+}
+
+- (void)exitSplitScreen {
+    for (DecoratedAppSceneViewController *window in [LCSplitWindowRegistry() copy]) {
+        if (window.splitPosition == 0) continue;
+        window.splitPosition = 0;
+        window.splitDivider.hidden = YES;
+        window.view.layer.borderWidth = 1;
+        CGRect safeFrame = UIEdgeInsetsInsetRect(window.view.window.frame, window.view.window.safeAreaInsets);
+        CGFloat width = MIN(340, safeFrame.size.width - 32);
+        CGFloat height = MIN(480, safeFrame.size.height - 120);
+        window.view.frame = CGRectMake(safeFrame.origin.x + (safeFrame.size.width - width) / 2,
+                                       safeFrame.origin.y + (safeFrame.size.height - height) / 2,
+                                       width, height);
+        [window updateOriginalFrame];
+        [window updateVerticalConstraints];
+    }
+}
+
 - (void)snapToSplitPosition:(NSInteger)position {
     if (self.isMaximized) return;
     self.splitPosition = position;
+    self.view.layer.borderWidth = 0;
+    self.resizeHandle.alpha = 0;
+    [self updateVerticalConstraints];
     CGRect safeFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
-    CGFloat gap = 2.0;
-    CGFloat halfHeight = (safeFrame.size.height - gap) / 2.0;
-    CGRect target = CGRectMake(safeFrame.origin.x,
-                               position == 1 ? safeFrame.origin.y : safeFrame.origin.y + halfHeight + gap,
-                               safeFrame.size.width,
-                               halfHeight);
+    DecoratedAppSceneViewController *partner = [self splitPartner];
+    CGFloat topHeight;
+    if (partner) {
+        // keep the partner's current share, this window takes the rest
+        topHeight = position == 1
+            ? safeFrame.size.height - partner.view.frame.size.height - 2.0
+            : partner.view.frame.size.height;
+    } else {
+        topHeight = (safeFrame.size.height - 2.0) / 2.0;
+    }
     [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
-        self.view.frame = target;
-        self.view.layer.borderWidth = 0;
+        [self applySplitFramesWithTopHeight:topHeight];
         [self.view layoutIfNeeded];
     } completion:nil];
-    [self updateOriginalFrame];
 }
 
 - (void)maximizeWindow {
     self.splitPosition = 0;
+    self.splitDivider.hidden = YES;
     void (^updateSettingsBlock)(UIMutableApplicationSceneSettings *settings);
     
     [self.view layoutIfNeeded];
@@ -358,6 +465,7 @@
         
         MultitaskDockManager *dock = [MultitaskDockManager shared];
         [dock removeRunningApp:self.dataUUID];
+        [LCSplitWindowRegistry() removeObject:self];
         
         self.view.layer.masksToBounds = NO;
         [UIView transitionWithView:self.view duration:0.4 options:UIViewAnimationOptionTransitionCurlUp animations:^{
@@ -504,7 +612,10 @@
         } else if (self.splitPosition != 0) {
             // dragged away from the edge: back to a floating window
             self.splitPosition = 0;
+            self.splitDivider.hidden = YES;
             self.view.layer.borderWidth = 1;
+            self.resizeHandle.alpha = 1;
+            [self updateVerticalConstraints];
         }
     }
 }
@@ -531,6 +642,11 @@
     [self updateOriginalFrame];
 }
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self layoutSplitDivider];
+}
+
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     [super touchesBegan:touches withEvent:event];
     // FIXME: how to bring view to front when touching the passthrough view?
@@ -541,7 +657,7 @@
     [self.view layoutIfNeeded];
     [UIView animateWithDuration:0.3 animations:^{
         BOOL bottomWindowBar = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"];
-        BOOL hideWindowBar = MultitaskDockManager.shared.isCollapsed && self.isMaximized;
+        BOOL hideWindowBar = (MultitaskDockManager.shared.isCollapsed && self.isMaximized) || self.splitPosition != 0;
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
         self.navigationBar.hidden = hideWindowBar;

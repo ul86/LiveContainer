@@ -1,3 +1,4 @@
+// Split-screen snap for multitask windows (drag to top/bottom edge, or use window menu)
 #import "DecoratedAppSceneViewController.h"
 #import "ResizeHandleView.h"
 #import "LiveContainerSwiftUI-Swift.h"

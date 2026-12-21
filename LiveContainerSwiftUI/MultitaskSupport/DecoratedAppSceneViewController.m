@@ -15,6 +15,8 @@
 @property(nonatomic) CGRect originalFrame;
 @property(nonatomic) UIBarButtonItem *maximizeButton;
 @property(nonatomic) bool isAppTerminationRequested;
+// 0 = floating, 1 = snapped to top half, 2 = snapped to bottom half
+@property(nonatomic) NSInteger splitPosition;
 @end
 
 @implementation DecoratedAppSceneViewController
@@ -43,6 +45,12 @@
             } else {
                 [PiPManager.shared startPiPWithVC:self.appSceneVC];
             }
+        }],
+        [UIAction actionWithTitle:@"上分屏" image:[UIImage systemImageNamed:@"rectangle.tophalf.inset.filled"] identifier:nil handler:^(UIAction * _Nonnull action) {
+            [self snapToSplitPosition:1];
+        }],
+        [UIAction actionWithTitle:@"下分屏" image:[UIImage systemImageNamed:@"rectangle.bottomhalf.inset.filled"] identifier:nil handler:^(UIAction * _Nonnull action) {
+            [self snapToSplitPosition:2];
         }],
         [UICustomViewMenuElement elementWithViewProvider:^UIView *(UICustomViewMenuElement *element) {
             return [self scaleSliderViewWithTitle:@"lc.multitask.scale".loc min:0.5 max:2.0 value:self.scaleRatio stepInterval:0.01];
@@ -276,7 +284,26 @@
     } completion:nil];
 }
 
+- (void)snapToSplitPosition:(NSInteger)position {
+    if (self.isMaximized) return;
+    self.splitPosition = position;
+    CGRect safeFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
+    CGFloat gap = 2.0;
+    CGFloat halfHeight = (safeFrame.size.height - gap) / 2.0;
+    CGRect target = CGRectMake(safeFrame.origin.x,
+                               position == 1 ? safeFrame.origin.y : safeFrame.origin.y + halfHeight + gap,
+                               safeFrame.size.width,
+                               halfHeight);
+    [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
+        self.view.frame = target;
+        self.view.layer.borderWidth = 0;
+        [self.view layoutIfNeeded];
+    } completion:nil];
+    [self updateOriginalFrame];
+}
+
 - (void)maximizeWindow {
+    self.splitPosition = 0;
     void (^updateSettingsBlock)(UIMutableApplicationSceneSettings *settings);
     
     [self.view layoutIfNeeded];
@@ -466,6 +493,19 @@
 
     self.view.center = CGPointMake(self.view.center.x + point.x, self.view.center.y + point.y);
     [self updateOriginalFrame];
+
+    if (sender.state == UIGestureRecognizerStateEnded || sender.state == UIGestureRecognizerStateCancelled) {
+        CGRect safeFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
+        if (CGRectGetMinY(self.view.frame) <= CGRectGetMinY(safeFrame) + 24) {
+            [self snapToSplitPosition:1];
+        } else if (CGRectGetMaxY(self.view.frame) >= CGRectGetMaxY(safeFrame) - 24) {
+            [self snapToSplitPosition:2];
+        } else if (self.splitPosition != 0) {
+            // dragged away from the edge: back to a floating window
+            self.splitPosition = 0;
+            self.view.layer.borderWidth = 1;
+        }
+    }
 }
 
 - (void)resizeWindow:(UIPanGestureRecognizer*)sender {
@@ -475,8 +515,17 @@
     [sender setTranslation:CGPointZero inView:self.view];
 
     CGRect frame = self.view.frame;
-    frame.size.width = MAX(50, frame.size.width + point.x);
-    frame.size.height = MAX(50, frame.size.height + point.y);
+    if (self.splitPosition != 0) {
+        CGRect safeFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
+        frame.size.width = safeFrame.size.width;
+        frame.origin.x = safeFrame.origin.x;
+        frame.size.height = MAX(120, MIN(safeFrame.size.height - 120, frame.size.height + point.y));
+        frame.origin.y = self.splitPosition == 1 ? safeFrame.origin.y
+                                                  : CGRectGetMaxY(safeFrame) - frame.size.height;
+    } else {
+        frame.size.width = MAX(50, frame.size.width + point.x);
+        frame.size.height = MAX(50, frame.size.height + point.y);
+    }
     self.view.frame = frame;
     [self updateOriginalFrame];
 }
@@ -564,11 +613,15 @@
 }
 
 - (void)updateWindowedFrameWithSettings:(UIMutableApplicationSceneSettings *)settings {
-    UIEdgeInsets safeAreaInsets = self.view.window.safeAreaInsets;
-    CGRect maxFrame = UIEdgeInsetsInsetRect(self.view.window.frame, safeAreaInsets);
     settings.peripheryInsets = UIEdgeInsetsZero;
     settings.safeAreaInsetsPortrait = UIEdgeInsetsZero;
-    
+    if (self.splitPosition != 0) {
+        [self snapToSplitPosition:self.splitPosition];
+        return;
+    }
+    UIEdgeInsets safeAreaInsets = self.view.window.safeAreaInsets;
+    CGRect maxFrame = UIEdgeInsetsInsetRect(self.view.window.frame, safeAreaInsets);
+
     CGRect newFrame = CGRectMake(self.originalFrame.origin.x * maxFrame.size.width, self.originalFrame.origin.y * maxFrame.size.height, self.originalFrame.size.width, self.originalFrame.size.height);
     CGPoint center = self.view.center;
     CGRect frame = CGRectZero;

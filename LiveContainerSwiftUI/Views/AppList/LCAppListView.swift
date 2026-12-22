@@ -40,6 +40,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     @State var didAppear = false
     // ipa choosing stuff
     @State var choosingIPA = false
+    @State var multitaskPickerPresent = false
     @State var errorShow = false
     @State var errorInfo = ""
     
@@ -394,6 +395,20 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         }
         .sheet(isPresented: $customSortViewPresent) {
             LCCustomSortView()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .multitaskDockAddApp)) { _ in
+            multitaskPickerPresent = true
+        }
+        .sheet(isPresented: $multitaskPickerPresent) {
+            NavigationView {
+                List(sortedApps, id: \.self) { app in
+                    Button(app.appInfo.displayName()) {
+                        multitaskPickerPresent = false
+                        Task { try? await app.runApp(multitask: true) }
+                    }
+                }
+                .navigationTitle("lc.appList.title".loc)
+            }
         }
         .onAppear() {
             if !isViewAppeared {

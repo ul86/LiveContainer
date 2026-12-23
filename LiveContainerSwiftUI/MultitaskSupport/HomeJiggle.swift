@@ -32,11 +32,10 @@ struct HomeJiggle: ViewModifier {
                 : .rest
             // Only the motion's own change back to rest animates, not every
             // step while it jiggles, nor anything else in the icon.
-            content.animation(isActive ? nil : Animation.easeOut(duration: 0.3)) { icon in
-                icon
-                    .rotationEffect(.radians(motion.tilt), anchor: anchor)
-                    .offset(x: motion.x, y: motion.y)
-            }
+            content
+                .rotationEffect(.radians(motion.tilt), anchor: anchor)
+                .offset(x: motion.x, y: motion.y)
+                .animation(isActive ? nil : Animation.easeOut(duration: 0.3), value: isActive)
         }
     }
 }
@@ -70,12 +69,33 @@ struct HomeJiggleMotion: Equatable {
     /// From 1 to -1 and back, taking `oneWay` seconds each way, easing in
     /// and out at each end.
     private static func swing(_ time: Double, oneWay: Double) -> Double {
-        let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.36, y: 0), endControlPoint: UnitPoint(x: 0.63, y: 1))
         let cycle = (time / oneWay).truncatingRemainder(dividingBy: 2)
         if cycle < 1 {
-            return 1 - 2 * curve.value(at: cycle)
+            return 1 - 2 * bezierValue(at: cycle)
         }
-        return -1 + 2 * curve.value(at: cycle - 1)
+        return -1 + 2 * bezierValue(at: cycle - 1)
+    }
+
+    /// The cubic Bezier easing curve with control points (0.36, 0) and
+    /// (0.63, 1) evaluated at `x`, as UnitCurve would (that API is iOS 17+,
+    /// this target still supports older systems).
+    private static func bezierValue(at x: Double) -> Double {
+        // Solve x(t) = x for t by bisection, then return y(t).
+        var low = 0.0
+        var high = 1.0
+        var t = x
+        for _ in 0..<32 {
+            let u = 1 - t
+            let xAtT = 3 * u * u * t * 0.36 + 3 * u * t * t * 0.63 + t * t * t
+            if xAtT < x {
+                low = t
+            } else {
+                high = t
+            }
+            t = (low + high) / 2
+        }
+        let u = 1 - t
+        return 3 * u * t * t + t * t * t
     }
 
     /// How far into a motion an icon starts, in hundredths of a second up

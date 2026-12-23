@@ -982,7 +982,10 @@ public struct MultitaskDockSwiftView: View {
                     content.background {
                         RoundedRectangle(cornerRadius: panelCornerRadius)
                             .fill(.ultraThinMaterial)
-                            .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: panelCornerRadius)
+                                    .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
+                            }
                             .shadow(color: .black.opacity(0.25), radius: 18, y: 8)
                     }
                 }
@@ -1072,16 +1075,13 @@ public struct MultitaskDockSwiftView: View {
         .animation(.spring(response: MultitaskDockManager.Constants.standardAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping), value: dockManager.isDockHidden)
         .animation(.spring(response: MultitaskDockManager.Constants.longAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping), value: dockManager.dockWidth)
         .animation(.spring(response: MultitaskDockManager.Constants.longAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping), value: dockManager.settingsChanged)
-        .animation(.spring(duration: 0.3), value: isWigglingApps)
-        .sensoryFeedback(.impact(weight: .medium), trigger: isWigglingApps) { _, isWiggling in
-            isWiggling
-        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: isWigglingApps)
         // Wiggle mode ends when the dock tucks into the edge or has no apps
         // left.
-        .onChange(of: dockManager.isDockHidden) {
+        .onChange(of: dockManager.isDockHidden) { _ in
             isWigglingApps = false
         }
-        .onChange(of: dockManager.apps.isEmpty) { _, isEmpty in
+        .onChange(of: dockManager.apps.isEmpty) { isEmpty in
             if isEmpty {
                 isWigglingApps = false
             }
@@ -1220,7 +1220,7 @@ struct AppIconView: View {
         .onAppear {
             loadAppIcon()
         }
-        .onChange(of: darkModeIcon) {
+        .onChange(of: darkModeIcon) { _ in
             loadAppIcon()
         }
         .onPressGesture(
@@ -1339,6 +1339,7 @@ extension View {
     /// A press that lights up as the finger lands and acts as it lifts, but
     /// only for a tap. A finger that moves is dragging the dock, so the press
     /// lets go instead.
+    @available(iOS 16.0, *)
     func onPressGesture(onPress: @escaping () -> Void, onCancel: @escaping () -> Void, onRelease: @escaping (_ location: CGPoint) -> Void) -> some View {
         self.simultaneousGesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .global)

@@ -289,16 +289,22 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     UIVisualEffect *effect;
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
     if (@available(iOS 26.0, *)) {
         effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
-    } else {
+    } else
+#endif
+    {
         effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial];
     }
     _glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     _glass.userInteractionEnabled = NO;
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
     if (@available(iOS 26.0, *)) {
         _glass.cornerConfiguration = [UICornerConfiguration capsuleConfiguration];
-    } else {
+    } else
+#endif
+    {
         _glass.clipsToBounds = YES;
         _glass.layer.cornerCurve = kCACornerCurveContinuous;
     }
@@ -548,9 +554,11 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
     // in the leading corner, wherever the bar is. On their own, without the
     // glass capsule iOS 26 puts behind a navigation bar's items.
     UIBarButtonItem *controlsItem = [[UIBarButtonItem alloc] initWithCustomView:[self windowControlsView]];
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
     if (@available(iOS 26.0, *)) {
         controlsItem.hidesSharedBackground = YES;
     }
+#endif
     self.navigationItem.leftBarButtonItem = controlsItem;
 
     return self;

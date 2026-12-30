@@ -936,7 +936,7 @@ public struct MultitaskDockSwiftView: View {
         .background {
             if isWigglingApps {
                 Color.clear
-                    .contentShape(.rect)
+                    .contentShape(Rectangle())
                     .onTapGesture {
                         isWigglingApps = false
                     }
@@ -1003,7 +1003,7 @@ public struct MultitaskDockSwiftView: View {
         .overlay {
             if dockManager.isDockHidden {
                 Color.clear
-                    .contentShape(.rect)
+                    .contentShape(Rectangle())
                     .onTapGesture {
                         dockManager.showDockFromHidden()
                     }
@@ -1117,7 +1117,7 @@ struct DockAddAppButton: View {
             .background(.white.opacity(isPressed ? 0.24 : 0.14), in: .circle)
             .scaleEffect(isPressed ? 0.92 : 1.0)
             .animation(.easeInOut(duration: 0.1), value: isPressed)
-            .contentShape(.circle)
+            .contentShape(Circle())
             .onPressGesture(
                 onPress: {
                     isPressed = true
@@ -1199,7 +1199,7 @@ struct AppIconView: View {
             }
         }
         .frame(width: iconSize, height: iconSize)
-        .clipShape(.circle)
+        .clipShape(Circle())
         // Faded while the window is out of sight; the dot below marks one
         // that shows, as on the Mac's dock.
         .opacity(isWindowHidden ? 0.5 : 1)
@@ -1262,7 +1262,7 @@ struct AppIconView: View {
                         .background(.ultraThinMaterial, in: .circle)
                         // A little room around the badge takes the tap too.
                         .padding(4)
-                        .contentShape(.rect)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .offset(x: -4, y: -4)

@@ -112,22 +112,25 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         }
     }
 
-    private func runApp(multitask: Bool? = nil) async {
+    @discardableResult
+    private func runApp(multitask: Bool? = nil) async -> Bool {
         if configuration.model.appInfo.isLocked && !DataManager.shared.model.isHiddenAppUnlocked {
             do {
                 if !(try await LCUtils.authenticateUser()) {
-                    return
+                    return false
                 }
             } catch {
                 showError(error.localizedDescription)
-                return
+                return false
             }
         }
 
         do {
             try await configuration.model.runApp(multitask: multitask)
+            return true
         } catch {
             showError(error.localizedDescription)
+            return false
         }
     }
 
@@ -184,10 +187,11 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
                 ) { [weak self] _ in
                     LCWindowSnapManager.shared.requestPhoneSplitSlot(.first)
                     Task { [weak self] in
-                        await self?.runApp(multitask: true)
-                        // A request no window took, as when Face ID was
-                        // cancelled, is dropped.
-                        if !LCWindowSnapManager.shared.isAwaitingSecondPhoneSplitApp {
+                        // zContainer drops the request only when opening
+                        // fails; a window may claim it after runApp
+                        // returns, so don't cancel on success.
+                        let opened = await self?.runApp(multitask: true) ?? false
+                        if !opened, #available(iOS 16.0, *) {
                             LCWindowSnapManager.shared.cancelPhoneSplitRequest()
                         }
                     }

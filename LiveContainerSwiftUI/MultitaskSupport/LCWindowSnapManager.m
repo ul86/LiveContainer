@@ -469,6 +469,7 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 }
 
 - (BOOL)claimPhoneSplitRequestForWindow:(DecoratedAppSceneViewController *)window {
+    NSLog(@"[LCPhoneSplit] claim requested, pending slot %ld", (long)_pendingSlot);
     LCWindowSnapSlot slot = _pendingSlot;
     if (!LCWindowSnapManager.usesPhoneLayout || slot == LCWindowSnapSlotNone || !window.view.superview) {
         return NO;
@@ -516,6 +517,7 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 }
 
 - (BOOL)prepareToAddPhoneSplitAppInView:(UIView *)hostView {
+    NSLog(@"[LCPhoneSplit] prepareToAdd, usesPhoneLayout %d", LCWindowSnapManager.usesPhoneLayout);
     if (!LCWindowSnapManager.usesPhoneLayout || !hostView) {
         return NO;
     }

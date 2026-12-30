@@ -190,8 +190,10 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
     BOOL changed = hidden != self.hidden;
     [super setHidden:hidden];
     if (changed) {
-        [LCWindowSnapManager.shared windowVisibilityDidChange];
-        [MultitaskDockManager.shared refreshWindowVisibility];
+        if (@available(iOS 16.0, *)) {
+            [LCWindowSnapManager.shared windowVisibilityDidChange];
+            [MultitaskDockManager.shared refreshWindowVisibility];
+        }
     }
 }
 @end

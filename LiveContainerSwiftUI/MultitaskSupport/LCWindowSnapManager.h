@@ -9,17 +9,17 @@
 
 /// The halves of the screen a window snaps to. They split the screen across
 /// its long side: top and bottom in portrait, left and right in landscape.
-typedef NS_ENUM(NSInteger, LCWindowSnapSlot) {
-    LCWindowSnapSlotNone = 0,
+typedef NS_ENUM(NSInteger, LCWindowSnapSlot) NS_SWIFT_NAME(LCWindowSnapSlot) {
+    LCWindowSnapSlotNone NS_SWIFT_NAME(none) = 0,
     /// The top half, or the left half in landscape.
-    LCWindowSnapSlotFirst = 1,
+    LCWindowSnapSlotFirst NS_SWIFT_NAME(first) = 1,
     /// The bottom half, or the right half in landscape.
-    LCWindowSnapSlotSecond = 2,
+    LCWindowSnapSlotSecond NS_SWIFT_NAME(second) = 2,
 };
 
 /// Posted as an iPhone's split screen starts waiting for its second app,
 /// gets one, or ends.
-extern NSNotificationName const LCPhoneSplitDidChangeNotification;
+extern NSNotificationName const LCPhoneSplitDidChangeNotification NS_SWIFT_NAME(LCPhoneSplitDidChange);
 
 /// The radius of the corners where the two halves of an iPhone's split
 /// screen meet the divider.
@@ -90,12 +90,12 @@ API_AVAILABLE(ios(16.0))
 - (void)cancelPhoneSplitRequest;
 /// Puts `window` into the split screen when a request is waiting for it,
 /// and says whether it did.
-- (BOOL)claimPhoneSplitRequestForWindow:(DecoratedAppSceneViewController *)window;
+- (BOOL)claimPhoneSplitRequestForWindow:(DecoratedAppSceneViewController *)window NS_SWIFT_NAME(claimPhoneSplitRequest(forWindow:));
 /// Whether an app fills the first half while the second waits for one to
 /// be picked.
 @property(nonatomic, readonly) BOOL isAwaitingSecondPhoneSplitApp;
 /// The container of the app in the first half, which the picker leaves out.
-@property(nonatomic, readonly) NSString *firstPhoneSplitDataUUID;
+@property(nonatomic, readonly, nullable) NSString *firstPhoneSplitDataUUID;
 /// Puts a full-screen window into the first half, to wait for a second
 /// app, as its green button does.
 - (void)startPhoneSplitWithWindow:(DecoratedAppSceneViewController *)window;

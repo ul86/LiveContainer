@@ -88,7 +88,9 @@
         launcherView.view.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
         launcherView.view.center = rootVC.view.center;
         // On iPhone it may be opening into a half of the split screen.
-        [LCWindowSnapManager.shared claimPhoneSplitRequestForWindow:launcherView];
+        if (@available(iOS 16.0, *)) {
+            [LCWindowSnapManager.shared claimPhoneSplitRequestForWindow:launcherView];
+        }
     });
 }
 

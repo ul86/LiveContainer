@@ -442,27 +442,28 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                             .multilineTextAlignment(.center)
                             .padding()
                     } else {
-                List(multitaskPickerApps, id: \.self) { app in
-                    Button(app.appInfo.displayName()) {
-                        multitaskPickerPresent = false
-                        // As zContainer's addToMultitasking: on iPhone the
-                        // picked app goes beside the app that shows, in the
-                        // split screen's second half. With no app showing it
-                        // fills the screen.
-                        if #available(iOS 16.0, *),
-                           LCWindowSnapManager.shared.prepareToAddPhoneSplitApp(in: MultitaskDockManager.shared.windowHostingView) {
-                            LCWindowSnapManager.shared.requestPhoneSplitSlot(.second)
-                            Task {
-                                do {
-                                    try await app.runApp(multitask: true)
-                                } catch {
-                                    LCWindowSnapManager.shared.cancelPhoneSplitRequest()
+                        List(multitaskPickerApps, id: \.self) { app in
+                            Button(app.appInfo.displayName()) {
+                                multitaskPickerPresent = false
+                                // As zContainer's addToMultitasking: on iPhone the
+                                // picked app goes beside the app that shows, in the
+                                // split screen's second half. With no app showing it
+                                // fills the screen.
+                                if #available(iOS 16.0, *),
+                                   LCWindowSnapManager.shared.prepareToAddPhoneSplitApp(in: MultitaskDockManager.shared.windowHostingView) {
+                                    LCWindowSnapManager.shared.requestPhoneSplitSlot(.second)
+                                    Task {
+                                        do {
+                                            try await app.runApp(multitask: true)
+                                        } catch {
+                                            LCWindowSnapManager.shared.cancelPhoneSplitRequest()
+                                        }
+                                    }
+                                } else {
+                                    Task { try? await app.runApp(multitask: true) }
                                 }
                             }
-                        } else {
-                            Task { try? await app.runApp(multitask: true) }
                         }
-                    }
                     }
                 }
                 .navigationTitle(isPickingSplitApp ? "zc.splitScreen.chooseApp".loc : "lc.appList.title".loc)

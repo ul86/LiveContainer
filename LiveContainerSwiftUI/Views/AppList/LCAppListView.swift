@@ -468,18 +468,21 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 }
                 .navigationTitle(isPickingSplitApp ? "zc.splitScreen.chooseApp".loc : "lc.appList.title".loc)
                 .toolbar {
-                    if isPickingSplitApp {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("lc.common.cancel".loc) {
-                                // zContainer's close button: stops waiting
-                                // for a second app, the first fills the
-                                // screen again.
-                                if #available(iOS 16.0, *) {
-                                    LCWindowSnapManager.shared.cancelPhoneSplit()
-                                }
-                                multitaskPickerPresent = false
+                    // Conditional ToolbarContent (buildIf) needs iOS 16;
+                    // deployment target is iOS 15, so keep the item and
+                    // hide/disable the button instead.
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("lc.common.cancel".loc) {
+                            // zContainer's close button: stops waiting
+                            // for a second app, the first fills the
+                            // screen again.
+                            if #available(iOS 16.0, *) {
+                                LCWindowSnapManager.shared.cancelPhoneSplit()
                             }
+                            multitaskPickerPresent = false
                         }
+                        .opacity(isPickingSplitApp ? 1 : 0)
+                        .disabled(!isPickingSplitApp)
                     }
                 }
             }

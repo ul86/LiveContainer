@@ -172,6 +172,27 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
                     await self?.runApp(multitask: !shouldLaunchInMultitaskMode)
                 }
             })
+
+            // As zContainer's long-press menu on iPhone: opens the app in
+            // the split screen's first half, the second half then offers
+            // the apps to open beside it.
+            if SharedModel.isPhone {
+                sectionChildren.append(UIAction(
+                    title: "zc.home.openInSplitScreen".loc,
+                    image: UIImage(systemName: "rectangle.split.1x2"),
+                    attributes: model.appInfo.defaultClassicMode == 0 ? [] : .disabled
+                ) { [weak self] _ in
+                    LCWindowSnapManager.shared.requestPhoneSplitSlot(.first)
+                    Task { [weak self] in
+                        await self?.runApp(multitask: true)
+                        // A request no window took, as when Face ID was
+                        // cancelled, is dropped.
+                        if !LCWindowSnapManager.shared.isAwaitingSecondPhoneSplitApp {
+                            LCWindowSnapManager.shared.cancelPhoneSplitRequest()
+                        }
+                    }
+                })
+            }
         }
 
         let addToHomeScreenMenu = UIMenu(

@@ -41,6 +41,9 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     // ipa choosing stuff
     @State var choosingIPA = false
     @State var multitaskPickerPresent = false
+    /// Whether the split screen waits for its second app, as zContainer's
+    /// Home Screen follows it to show the apps on offer.
+    @State var isPickingSplitApp = false
     @State var errorShow = false
     @State var errorInfo = ""
     
@@ -87,6 +90,26 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     @ObservedObject var searchContext: SearchContext = SearchContext()
     var sortedApps: [LCAppModel] {
         return sharedAppSortManager.sortedApps
+    }
+
+    /// The apps the multitask dock's plus offers, as zContainer's
+    /// multitaskAddCandidates and splitScreenCandidates pick them: those
+    /// that can run with multitasking, aren't in the dock already, and
+    /// aren't the app in the split screen's first half. The order is this
+    /// list's, where zContainer uses its Home Screen's.
+    var multitaskPickerApps: [LCAppModel] {
+        guard #available(iOS 16.0, *) else { return sortedApps }
+        let inDock = Set(MultitaskDockManager.hasWindows ? MultitaskDockManager.shared.apps.map(\.appUUID) : [])
+        let firstDataUUID = LCWindowSnapManager.shared.firstPhoneSplitDataUUID
+        return sortedApps.filter { app in
+            guard app.appInfo.defaultClassicMode == 0 else {
+                return false
+            }
+            guard let folderName = app.uiSelectedContainer?.folderName else {
+                return true
+            }
+            return folderName != firstDataUUID && !inDock.contains(folderName) && !MultitaskManager.isUsing(container: folderName)
+        }
     }
     
     var sortedHiddenApps: [LCAppModel] {
@@ -399,15 +422,65 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         .onReceive(NotificationCenter.default.publisher(for: .multitaskDockAddApp)) { _ in
             multitaskPickerPresent = true
         }
+        // As zContainer's Home Screen follows the split screen: while it
+        // waits for its second app, offer the apps to open beside the
+        // first. Here the offer is this sheet, where zContainer draws its
+        // picker in the second half itself.
+        .onReceive(NotificationCenter.default.publisher(for: .LCPhoneSplitDidChange)) { _ in
+            guard #available(iOS 16.0, *) else { return }
+            isPickingSplitApp = LCWindowSnapManager.shared.isAwaitingSecondPhoneSplitApp
+            if isPickingSplitApp {
+                multitaskPickerPresent = true
+            }
+        }
         .sheet(isPresented: $multitaskPickerPresent) {
             NavigationView {
-                List(sortedApps, id: \.self) { app in
+                Group {
+                    if multitaskPickerApps.isEmpty {
+                        Text("zc.splitScreen.noApps".loc)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding()
+                    } else {
+                List(multitaskPickerApps, id: \.self) { app in
                     Button(app.appInfo.displayName()) {
                         multitaskPickerPresent = false
-                        Task { try? await app.runApp(multitask: true) }
+                        // As zContainer's addToMultitasking: on iPhone the
+                        // picked app goes beside the app that shows, in the
+                        // split screen's second half. With no app showing it
+                        // fills the screen.
+                        if #available(iOS 16.0, *),
+                           LCWindowSnapManager.shared.prepareToAddPhoneSplitApp(in: MultitaskDockManager.shared.windowHostingView) {
+                            LCWindowSnapManager.shared.requestPhoneSplitSlot(.second)
+                            Task {
+                                do {
+                                    try await app.runApp(multitask: true)
+                                } catch {
+                                    LCWindowSnapManager.shared.cancelPhoneSplitRequest()
+                                }
+                            }
+                        } else {
+                            Task { try? await app.runApp(multitask: true) }
+                        }
+                    }
                     }
                 }
-                .navigationTitle("lc.appList.title".loc)
+                .navigationTitle(isPickingSplitApp ? "zc.splitScreen.chooseApp".loc : "lc.appList.title".loc)
+                .toolbar {
+                    if isPickingSplitApp {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("lc.common.cancel".loc) {
+                                // zContainer's close button: stops waiting
+                                // for a second app, the first fills the
+                                // screen again.
+                                if #available(iOS 16.0, *) {
+                                    LCWindowSnapManager.shared.cancelPhoneSplit()
+                                }
+                                multitaskPickerPresent = false
+                            }
+                        }
+                    }
+                }
             }
         }
         .onAppear() {

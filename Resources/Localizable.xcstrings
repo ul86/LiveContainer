@@ -32720,6 +32720,42 @@
           }
         }
       }
+    },
+    "zc.home.openInSplitScreen" : {
+      "comment" : "Home Screen app menu on iPhone: opens the app in the top half of a split screen, with the bottom half then offering the apps to open beside it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Split Screen"
+          }
+        }
+      }
+    },
+    "zc.splitScreen.chooseApp" : {
+      "comment" : "Title over the apps offered for the second half of an iPhone's split screen, while the first half holds an app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an App"
+          }
+        }
+      }
+    },
+    "zc.splitScreen.noApps" : {
+      "comment" : "Shown in the second half of an iPhone's split screen when no other app can open there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No other apps can open beside it."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

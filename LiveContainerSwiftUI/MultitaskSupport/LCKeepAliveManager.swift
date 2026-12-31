@@ -24,6 +24,8 @@ import UIKit
     // deactivation); re-asserting foreground keeps it running.
     private var sceneReassertBlocks: [String: () -> Void] = [:]
     private var observingLifecycle = false
+    // Silent loop runs only while host is in background; foreground stops it.
+    private var isHostInBackground = false
 
     private var isEnabled: Bool {
         LCUtils.appGroupUserDefault.bool(forKey: Self.defaultsKey)
@@ -32,6 +34,7 @@ import UIKit
     /// Called when a multitask guest registers / unregisters.
     @objc func guestCountChanged(_ count: Int) {
         guestCount = count
+        observeLifecycleIfNeeded()
         refresh()
     }
 
@@ -47,6 +50,7 @@ import UIKit
     private func observeLifecycleIfNeeded() {
         guard !observingLifecycle else { return }
         observingLifecycle = true
+        isHostInBackground = UIApplication.shared.applicationState == .background
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(hostDidEnterBackground),
                            name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -55,6 +59,7 @@ import UIKit
     }
 
     @objc private func hostDidEnterBackground() {
+        isHostInBackground = true
         guard isEnabled, guestCount > 0 else { return }
         // Audio loop must be running before suspension; (re)start, then
         // re-assert every guest scene foreground so guests don't pause.
@@ -63,6 +68,8 @@ import UIKit
     }
 
     @objc private func hostWillEnterForeground() {
+        isHostInBackground = false
+        stop()
         guard isEnabled, guestCount > 0 else { return }
         reassertGuestScenes()
     }
@@ -74,7 +81,8 @@ import UIKit
 
     /// Called when the settings toggle changes.
     @objc func refresh() {
-        if isEnabled && guestCount > 0 {
+        observeLifecycleIfNeeded()
+        if isEnabled && guestCount > 0 && isHostInBackground {
             start()
         } else {
             stop()
@@ -105,7 +113,7 @@ import UIKit
     }
 
     private func stop() {
-        guard player?.isPlaying == true else { return }
+        guard player != nil else { return }
         player?.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
         NSLog("[LCKeepAlive] stopped")
@@ -129,7 +137,7 @@ import UIKit
         if type == .ended {
             // Resume regardless of shouldResume: silence must keep looping
             // for keep-alive; it mixes with other audio and makes no sound.
-            if isEnabled && guestCount > 0 {
+            if isEnabled && guestCount > 0 && isHostInBackground {
                 try? AVAudioSession.sharedInstance().setActive(true)
                 player?.play()
                 NSLog("[LCKeepAlive] resumed after interruption")

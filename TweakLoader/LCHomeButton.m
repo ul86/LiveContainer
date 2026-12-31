@@ -17,13 +17,40 @@
 #import "../LiveContainer/utils.h"
 #import "../LiveContainer/LCSharedUtils.h"
 
+/// Transplanted from zContainer's LCHomeButtonWindow: covers the screen so
+/// it turns with it, but touches outside its content pass through to the
+/// guest below, it never becomes key (guest keeps keyboard), and it
+/// leaves the status bar to the guest.
+@interface LCHomeButtonWindow : UIWindow
+@end
+
+@implementation LCHomeButtonWindow
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (hit == self || hit == self.rootViewController.view) {
+        return nil;
+    }
+    return hit;
+}
+
+- (BOOL)canBecomeKeyWindow {
+    return NO;
+}
+
+- (BOOL)_canAffectStatusBarAppearance {
+    return NO;
+}
+
+@end
+
 @interface LCHomeButtonController : NSObject
 @property (class, nonatomic, readonly) LCHomeButtonController *sharedController;
 - (void)start;
 @end
 
 @interface LCHomeButtonController ()
-@property (nonatomic, nullable) UIWindow *window;
+@property (nonatomic, nullable) LCHomeButtonWindow *window;
 @property (nonatomic, nullable) UIButton *button;
 @property (nonatomic) BOOL isLeaving;
 @end
@@ -112,7 +139,7 @@
         [root.view addSubview:button];
         self.button = button;
 
-        UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+        LCHomeButtonWindow *window = [[LCHomeButtonWindow alloc] initWithWindowScene:scene];
         window.windowLevel = UIWindowLevelAlert + 1;
         window.backgroundColor = UIColor.clearColor;
         window.rootViewController = root;

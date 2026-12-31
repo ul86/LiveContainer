@@ -44,7 +44,9 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     /// Whether the split screen waits for its second app, as zContainer's
     /// Home Screen follows it to show the apps on offer.
     @State var isPickingSplitApp = false
-    @State private var isOpeningSplitApp = false
+    /// A picked split-screen app is on its way, as zContainer's
+    /// isOpeningSplitApp: the panel shows only that, and picks are ignored.
+    @State var isOpeningSplitApp = false
     @State var errorShow = false
     @State var errorInfo = ""
     
@@ -94,22 +96,11 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     }
 
     /// The apps the multitask dock's plus offers, as zContainer's
-    /// multitaskAddCandidates and splitScreenCandidates pick them: those
-    /// that can run with multitasking, aren't in the dock already, and
-    /// aren't the app in the split screen's first half. The order is this
-    /// list's, where zContainer uses its Home Screen's.
+    /// multitaskAddCandidates picks them: those that can run with
+    /// multitasking and aren't in the dock already, running or not. The
+    /// order is this list's, where zContainer uses its Home Screen's.
     var multitaskPickerApps: [LCAppModel] {
         guard #available(iOS 16.0, *) else { return sortedApps }
-        let firstDataUUID = LCWindowSnapManager.shared.firstPhoneSplitDataUUID
-        if isPickingSplitApp {
-            // zContainer's splitScreenCandidates: only the first half's
-            // app is left out.
-            return sortedApps.filter { app in
-                guard app.appInfo.defaultClassicMode == 0 else { return false }
-                guard let folderName = app.uiSelectedContainer?.folderName else { return true }
-                return folderName != firstDataUUID
-            }
-        }
         let inDock = Set(MultitaskDockManager.hasWindows ? MultitaskDockManager.shared.apps.map(\.appUUID) : [])
         return sortedApps.filter { app in
             guard app.appInfo.defaultClassicMode == 0 else {
@@ -118,7 +109,77 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             guard let folderName = app.uiSelectedContainer?.folderName else {
                 return true
             }
-            return folderName != firstDataUUID && !inDock.contains(folderName) && !MultitaskManager.isUsing(container: folderName)
+            return !inDock.contains(folderName) && !MultitaskManager.isUsing(container: folderName)
+        }
+    }
+
+    /// The apps offered for the split screen's second half, as
+    /// zContainer's splitScreenCandidates: those that can run with
+    /// multitasking, without the app in the first half. Already-running
+    /// apps stay on offer; picking one brings it beside the first.
+    var splitScreenPickerApps: [LCAppModel] {
+        guard #available(iOS 16.0, *) else { return sortedApps }
+        let firstDataUUID = LCWindowSnapManager.shared.firstPhoneSplitDataUUID
+        return sortedApps.filter { app in
+            app.appInfo.defaultClassicMode == 0 &&
+            app.uiSelectedContainer?.folderName != firstDataUUID
+        }
+    }
+
+    /// Opens an app picked from the dock's plus or the split panel, as
+    /// zContainer's addToMultitasking / openBesideSplitApp, through the
+    /// same Face ID gate the rest of this list uses: a locked app picked
+    /// here must not open without it. A request no window took, as when
+    /// Face ID was cancelled or launching failed, is dropped and the
+    /// first app fills the screen again.
+    func openPickedMultitaskApp(_ app: LCAppModel) {
+        guard #available(iOS 16.0, *), !isOpeningSplitApp else { return }
+        let wasPickingSplitApp = isPickingSplitApp
+        multitaskPickerPresent = false
+        if wasPickingSplitApp {
+            isOpeningSplitApp = true
+        }
+        Task {
+            if app.appInfo.isLocked && !sharedModel.isHiddenAppUnlocked {
+                do {
+                    if !(try await LCUtils.authenticateUser()) {
+                        if wasPickingSplitApp {
+                            isOpeningSplitApp = false
+                            LCWindowSnapManager.shared.cancelPhoneSplit()
+                        }
+                        return
+                    }
+                } catch {
+                    if wasPickingSplitApp {
+                        isOpeningSplitApp = false
+                        LCWindowSnapManager.shared.cancelPhoneSplit()
+                    }
+                    errorInfo = error.localizedDescription
+                    errorShow = true
+                    return
+                }
+            }
+            // On iPhone the picked app goes beside the app that shows, in
+            // the split screen's second half. With no app showing, or
+            // while the split screen already waits for it, it fills the
+            // screen / takes the waiting half.
+            let goesToSecondHalf = wasPickingSplitApp ||
+                LCWindowSnapManager.shared.prepareToAddPhoneSplitApp(in: MultitaskDockManager.shared.windowHostingView)
+            if goesToSecondHalf {
+                LCWindowSnapManager.shared.requestPhoneSplitSlot(.second)
+            }
+            do {
+                try await app.runApp(multitask: true)
+            } catch {
+                if goesToSecondHalf {
+                    LCWindowSnapManager.shared.cancelPhoneSplitRequest()
+                }
+                errorInfo = error.localizedDescription
+                errorShow = true
+            }
+            if wasPickingSplitApp {
+                isOpeningSplitApp = false
+            }
         }
     }
     
@@ -433,87 +494,38 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             multitaskPickerPresent = true
         }
         // As zContainer's Home Screen follows the split screen: while it
-        // waits for its second app, offer the apps to open beside the
-        // first. Here the offer is this sheet, where zContainer draws its
-        // picker in the second half itself.
+        // waits for its second app, the second half itself offers the
+        // apps to open beside the first (the overlay below). The window
+        // host view above this list passes touches through where no
+        // window is, so the panel stays tappable under it.
         .onReceive(NotificationCenter.default.publisher(for: .LCPhoneSplitDidChange)) { _ in
             guard #available(iOS 16.0, *) else { return }
             isPickingSplitApp = LCWindowSnapManager.shared.isAwaitingSecondPhoneSplitApp
-            if isPickingSplitApp {
-                multitaskPickerPresent = true
+            if !isPickingSplitApp {
+                isOpeningSplitApp = false
             }
         }
-        .sheet(isPresented: $multitaskPickerPresent, onDismiss: {
-            // Swiping the picker away while waiting for a second app
-            // cancels the wait, as zContainer's close button does.
-            if isPickingSplitApp, !isOpeningSplitApp, #available(iOS 16.0, *) {
-                LCWindowSnapManager.shared.cancelPhoneSplit()
-                isPickingSplitApp = false
+        .overlay {
+            if #available(iOS 16.0, *), isPickingSplitApp {
+                LCMultitaskSplitPickerPanel(
+                    apps: splitScreenPickerApps,
+                    isOpening: isOpeningSplitApp,
+                    onPick: { app in openPickedMultitaskApp(app) },
+                    onClose: {
+                        // zContainer's close button: stops waiting for a
+                        // second app, the first fills the screen again.
+                        LCWindowSnapManager.shared.cancelPhoneSplit()
+                    }
+                )
             }
-        }) {
-            NavigationView {
-                Group {
-                    if multitaskPickerApps.isEmpty {
-                        Text("zc.splitScreen.noApps".loc)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding()
-                    } else {
-                        List(multitaskPickerApps, id: \.self) { app in
-                            Button(app.appInfo.displayName()) {
-                                guard !isOpeningSplitApp else { return }
-                                isOpeningSplitApp = true
-                                multitaskPickerPresent = false
-                                // As zContainer's addToMultitasking: on iPhone the
-                                // picked app goes beside the app that shows, in the
-                                // split screen's second half. With no app showing it
-                                // fills the screen.
-                                if #available(iOS 16.0, *),
-                                   LCWindowSnapManager.shared.prepareToAddPhoneSplitApp(in: MultitaskDockManager.shared.windowHostingView) {
-                                    LCWindowSnapManager.shared.requestPhoneSplitSlot(.second)
-                                    Task {
-                                        do {
-                                            try await app.runApp(multitask: true)
-                                        } catch {
-                                            if #available(iOS 16.0, *) {
-                                                // The second app didn't open:
-                                                // end the wait so the first
-                                                // fills the screen again.
-                                                LCWindowSnapManager.shared.cancelPhoneSplit()
-                                            }
-                                        }
-                                        isOpeningSplitApp = false
-                                        isPickingSplitApp = false
-                                    }
-                                } else {
-                                    Task {
-                                        try? await app.runApp(multitask: true)
-                                        isOpeningSplitApp = false
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                .navigationTitle(isPickingSplitApp ? "zc.splitScreen.chooseApp".loc : "lc.appList.title".loc)
-                .toolbar {
-                    // Conditional ToolbarContent (buildIf) needs iOS 16;
-                    // deployment target is iOS 15, so keep the item and
-                    // hide/disable the button instead.
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("lc.common.cancel".loc) {
-                            // zContainer's close button: stops waiting
-                            // for a second app, the first fills the
-                            // screen again.
-                            if #available(iOS 16.0, *) {
-                                LCWindowSnapManager.shared.cancelPhoneSplit()
-                            }
-                            multitaskPickerPresent = false
-                        }
-                        .opacity(isPickingSplitApp ? 1 : 0)
-                        .disabled(!isPickingSplitApp)
-                    }
-                }
+        }
+        .sheet(isPresented: $multitaskPickerPresent) {
+            if #available(iOS 16.0, *) {
+                LCMultitaskAddAppSheet(
+                    apps: multitaskPickerApps,
+                    onPick: { app in openPickedMultitaskApp(app) },
+                    onClose: { multitaskPickerPresent = false }
+                )
             }
         }
         .onAppear() {

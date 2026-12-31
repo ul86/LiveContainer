@@ -20,6 +20,7 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCHideCollapsedDock", store: LCUtils.appGroupUserDefault) var hideCollapsedDock: Bool = false
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
     @AppStorage("LCKeepAliveAudio", store: LCUtils.appGroupUserDefault) var keepAliveAudio = false
+    @AppStorage("LCShowHomeButtonInApps") var showHomeButtonInApps = false
     
     var body: some View {
         List {
@@ -34,6 +35,9 @@ struct LCMultitaskSettingView: View {
                 }
                 Toggle(isOn: $launchInMultitaskMode) {
                     Text("lc.settings.autoLaunchInMultitaskMode".loc)
+                }
+                Toggle(isOn: $showHomeButtonInApps) {
+                    Text("zc.settings.homeButtonInApps".loc)
                 }
                 
                 if multitaskMode == .virtualWindow {

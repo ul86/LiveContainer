@@ -176,6 +176,19 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
                 }
             })
 
+            // As zContainer's long-press menu: whether the app opens with
+            // multitasking by default (its opensInWindow switch). Turning
+            // it on or off makes the choice the app's own, over the
+            // setting for every app.
+            sectionChildren.append(UIAction(
+                title: SharedModel.isPhone ? "zc.home.openWithMultitasking".loc : "zc.home.openInWindow".loc,
+                image: UIImage(systemName: SharedModel.isPhone ? "square.on.square" : "macwindow"),
+                state: model.shouldLaunchInMultitaskMode ? .on : .off
+            ) { [weak self] _ in
+                model.uiIsMultitaskModeSpecificed = model.shouldLaunchInMultitaskMode ? .no : .yes
+                self?.refreshView()
+            })
+
             // As zContainer's long-press menu on iPhone: opens the app in
             // the split screen's first half, the second half then offers
             // the apps to open beside it.

@@ -20,6 +20,8 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCHideCollapsedDock", store: LCUtils.appGroupUserDefault) var hideCollapsedDock: Bool = false
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
     @AppStorage("LCKeepAliveAudio", store: LCUtils.appGroupUserDefault) var keepAliveAudio = false
+    // Standard defaults on purpose: the guest reads lcUserDefaults,
+    // which is the host process's standard defaults.
     @AppStorage("LCShowHomeButtonInApps") var showHomeButtonInApps = false
     
     var body: some View {

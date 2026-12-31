@@ -32774,6 +32774,96 @@
           }
         }
       }
+    },
+    "zc.multitask.addApp" : {
+      "comment" : "Title of the sheet the multitask dock's plus opens, offering apps to open with multitasking.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add App"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加应用"
+          }
+        }
+      }
+    },
+    "zc.multitask.addApp.noApps" : {
+      "comment" : "Shown in that sheet when no app can be added.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No apps can be added."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可添加的应用。"
+          }
+        }
+      }
+    },
+    "zc.home.openWithMultitasking" : {
+      "comment" : "Long-press menu switch on iPhone: the app opens with multitasking by default.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open with Multitasking"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认用多任务打开"
+          }
+        }
+      }
+    },
+    "zc.home.openInWindow" : {
+      "comment" : "Long-press menu switch on iPad: the app opens in a multitasking window by default.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Window"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认在窗口打开"
+          }
+        }
+      }
+    },
+    "zc.settings.homeButtonInApps" : {
+      "comment" : "Settings toggle: show a floating Home button over classic-mode guest apps.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Button in Apps"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用内 Home 悬浮按钮"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

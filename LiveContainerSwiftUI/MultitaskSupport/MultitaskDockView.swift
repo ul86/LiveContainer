@@ -1295,6 +1295,9 @@ struct AppIconView: View {
         isPressed = false
         isHoldingAfterLongPress = true
         isWiggling = true
+        // zContainer buzzes as wiggle mode starts (sensoryFeedback there);
+        // the generator is the iOS 15-safe equivalent.
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     /// Closes the app's window, as its red dot does, which also takes the

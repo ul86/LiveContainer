@@ -6,7 +6,6 @@
 #import "LCWindowSnapManager.h"
 #import "LCSplitDividerView.h"
 #import "DecoratedAppSceneViewController.h"
-#import "UIKitPrivate.h"
 
 /// Space between a snapped window and the screen's edges, so its rounded
 /// corners and shadow show.
@@ -460,7 +459,7 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 
 - (void)requestPhoneSplitSlot:(LCWindowSnapSlot)slot {
     _pendingSlot = slot;
-    _pendingDate = NSDate.date;
+    _pendingDate = slot == LCWindowSnapSlotNone ? nil : NSDate.date;
 }
 
 - (void)cancelPhoneSplitRequest {
@@ -471,11 +470,17 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 - (BOOL)claimPhoneSplitRequestForWindow:(DecoratedAppSceneViewController *)window {
     NSLog(@"[LCPhoneSplit] claim requested, pending slot %ld", (long)_pendingSlot);
     LCWindowSnapSlot slot = _pendingSlot;
-    if (!LCWindowSnapManager.usesPhoneLayout || slot == LCWindowSnapSlotNone || !window.view.superview) {
+    if (slot == LCWindowSnapSlotNone) {
         return NO;
     }
+    // Any claim attempt consumes the request, even one that can't take
+    // it (no host view yet, not phone layout): leaving it pending would
+    // let an unrelated window opening within the lifetime steal the half.
     BOOL isFresh = _pendingDate && -_pendingDate.timeIntervalSinceNow < LCPhoneSplitRequestLifetime;
     [self cancelPhoneSplitRequest];
+    if (!LCWindowSnapManager.usesPhoneLayout || !window.view.superview) {
+        return NO;
+    }
     // The second half goes beside an app in the first.
     if (!isFresh || (slot == LCWindowSnapSlotSecond && (!_first || _first == window))) {
         return NO;
@@ -492,11 +497,18 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     return _first.dataUUID;
 }
 
+- (CGFloat)phoneSplitRatio {
+    return _ratio;
+}
+
 - (void)startPhoneSplitWithWindow:(DecoratedAppSceneViewController *)window {
     [self snapPhoneWindow:window toSlot:LCWindowSnapSlotFirst];
 }
 
 - (void)cancelPhoneSplit {
+    // No second app is coming now; a pending request must not outlive
+    // the split it was made for.
+    [self cancelPhoneSplitRequest];
     DecoratedAppSceneViewController *first = _first;
     if (!first || _second) {
         return;
@@ -584,6 +596,7 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 /// Takes a window out of the split screen. The app in the other half fills
 /// the screen. The window itself is left as it is.
 - (void)removePhoneSplitWindow:(DecoratedAppSceneViewController *)window {
+    [self cancelPhoneSplitRequest];
     UIView *hostView = window.view.superview ?: _divider.superview;
     DecoratedAppSceneViewController *other = _first == window ? _second : (_second == window ? _first : nil);
     _first = nil;

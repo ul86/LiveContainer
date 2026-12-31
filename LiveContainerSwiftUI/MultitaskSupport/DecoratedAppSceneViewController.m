@@ -1777,6 +1777,11 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
         [weakSelf applyWindowedInsetsToSettings:settings];
     }];
     [self updateMaximizeControl];
+    // Transplant wiring: an app that just joined the split screen shows
+    // its window controls for a few seconds, as newer zContainer does
+    // when an app is added, so the capsule is discoverable without a
+    // status-bar tap. revealWindowControls fades them out after 4s.
+    [self revealWindowControls];
 }
 
 - (void)didLeavePhoneSplitAnimated:(BOOL)animated {

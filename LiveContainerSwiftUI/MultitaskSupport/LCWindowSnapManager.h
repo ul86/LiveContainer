@@ -96,6 +96,10 @@ API_AVAILABLE(ios(16.0))
 @property(nonatomic, readonly) BOOL isAwaitingSecondPhoneSplitApp;
 /// The container of the app in the first half, which the picker leaves out.
 @property(nonatomic, readonly, nullable) NSString *firstPhoneSplitDataUUID;
+/// The first half's share of the screen, so the picker panel waiting in
+/// the second half lines up with the divider as it stands, not only at
+/// an even split.
+@property(nonatomic, readonly) CGFloat phoneSplitRatio;
 /// Puts a full-screen window into the first half, to wait for a second
 /// app, as its green button does.
 - (void)startPhoneSplitWithWindow:(DecoratedAppSceneViewController *)window;

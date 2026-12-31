@@ -19,6 +19,7 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCDockWidth", store: LCUtils.appGroupUserDefault) var dockWidth: Double = 80
     @AppStorage("LCHideCollapsedDock", store: LCUtils.appGroupUserDefault) var hideCollapsedDock: Bool = false
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
+    @AppStorage("LCKeepAliveAudio", store: LCUtils.appGroupUserDefault) var keepAliveAudio = false
     
     var body: some View {
         List {
@@ -60,6 +61,12 @@ struct LCMultitaskSettingView: View {
                     }
                     Toggle(isOn: $redirectURLToHost) {
                         Text("lc.settings.redirectURLToHost".loc)
+                    }
+                    Toggle(isOn: $keepAliveAudio) {
+                        Text("lc.settings.keepAliveAudio".loc)
+                    }
+                    .onChange(of: keepAliveAudio) { _ in
+                        LCKeepAliveManager.shared.refresh()
                     }
 
                 }

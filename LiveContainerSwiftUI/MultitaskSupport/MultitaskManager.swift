@@ -16,12 +16,14 @@ enum MultitaskMode : Int {
     
     @objc class func registerMultitaskContainer(container: String) {
         usingMultitaskContainers.append(container)
+        LCKeepAliveManager.shared.guestCountChanged(usingMultitaskContainers.count)
     }
-    
+
     @objc class func unregisterMultitaskContainer(container: String) {
         usingMultitaskContainers.removeAll(where: { c in
             return c == container
         })
+        LCKeepAliveManager.shared.guestCountChanged(usingMultitaskContainers.count)
     }
     
     @objc class func isUsing(container: String) -> Bool {

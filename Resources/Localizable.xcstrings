@@ -32756,6 +32756,24 @@
           }
         }
       }
+    },
+    "lc.settings.keepAliveAudio" : {
+      "comment" : "Toggle for silent-audio background keep-alive while multitask guests run.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background Keep-Alive (Silent Audio)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台保活（静音音频）"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

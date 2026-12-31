@@ -198,7 +198,9 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
                     image: UIImage(systemName: "rectangle.split.1x2"),
                     attributes: model.appInfo.defaultClassicMode == 0 ? [] : .disabled
                 ) { [weak self] _ in
-                    LCWindowSnapManager.shared.requestPhoneSplitSlot(.first)
+                    if #available(iOS 16.0, *) {
+                        LCWindowSnapManager.shared.requestPhoneSplitSlot(.first)
+                    }
                     Task { [weak self] in
                         // zContainer drops the request only when opening
                         // fails; a window may claim it after runApp

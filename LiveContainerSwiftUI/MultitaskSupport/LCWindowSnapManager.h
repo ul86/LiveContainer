@@ -85,7 +85,7 @@ API_AVAILABLE(ios(16.0))
 /// Has the next window that opens, or the running app's window brought
 /// forward, go into `slot` of the split screen, if one comes soon. The first
 /// half starts a new split screen; the second goes beside the first.
-- (void)requestPhoneSplitSlot:(LCWindowSnapSlot)slot;
+- (void)requestPhoneSplitSlot:(LCWindowSnapSlot)slot NS_SWIFT_NAME(requestPhoneSplitSlot(_:));
 /// Forgets a request no window took, as when the app didn't open.
 - (void)cancelPhoneSplitRequest;
 /// Puts `window` into the split screen when a request is waiting for it,

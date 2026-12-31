@@ -525,7 +525,9 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                     onClose: {
                         // zContainer's close button: stops waiting for a
                         // second app, the first fills the screen again.
-                        LCWindowSnapManager.shared.cancelPhoneSplit()
+                        if #available(iOS 16.0, *) {
+                            LCWindowSnapManager.shared.cancelPhoneSplit()
+                        }
                     }
                 )
             }

@@ -6,6 +6,7 @@
 #import "LCWindowSnapManager.h"
 #import "LCSplitDividerView.h"
 #import "DecoratedAppSceneViewController.h"
+#import "UIKitPrivate.h" // UIView._viewDelegate, used below
 
 /// Space between a snapped window and the screen's edges, so its rounded
 /// corners and shadow show.

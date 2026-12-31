@@ -129,11 +129,15 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     /// Opens an app picked from the dock's plus or the split panel, as
     /// zContainer's addToMultitasking / openBesideSplitApp, through the
     /// same Face ID gate the rest of this list uses: a locked app picked
-    /// here must not open without it. A request no window took, as when
-    /// Face ID was cancelled or launching failed, is dropped and the
-    /// first app fills the screen again.
+    /// here must not open without it. Cancelling Face ID drops the
+    /// split and the first app fills the screen again; a launch
+    /// failure only drops the pending second-half request, leaving
+    /// the split as it was.
     func openPickedMultitaskApp(_ app: LCAppModel) {
-        guard #available(iOS 16.0, *), !isOpeningSplitApp else { return }
+        // No iOS 16 gate: on iOS 15 the dock's plus offers the plain
+        // list below and the pick simply opens in multitasking; only
+        // the split-screen parts need iOS 16.
+        guard !isOpeningSplitApp else { return }
         let wasPickingSplitApp = isPickingSplitApp
         multitaskPickerPresent = false
         if wasPickingSplitApp {
@@ -145,14 +149,18 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                     if !(try await LCUtils.authenticateUser()) {
                         if wasPickingSplitApp {
                             isOpeningSplitApp = false
-                            LCWindowSnapManager.shared.cancelPhoneSplit()
+                            if #available(iOS 16.0, *) {
+                                LCWindowSnapManager.shared.cancelPhoneSplit()
+                            }
                         }
                         return
                     }
                 } catch {
                     if wasPickingSplitApp {
                         isOpeningSplitApp = false
-                        LCWindowSnapManager.shared.cancelPhoneSplit()
+                        if #available(iOS 16.0, *) {
+                            LCWindowSnapManager.shared.cancelPhoneSplit()
+                        }
                     }
                     errorInfo = error.localizedDescription
                     errorShow = true
@@ -163,15 +171,18 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             // the split screen's second half. With no app showing, or
             // while the split screen already waits for it, it fills the
             // screen / takes the waiting half.
-            let goesToSecondHalf = wasPickingSplitApp ||
-                LCWindowSnapManager.shared.prepareToAddPhoneSplitApp(in: MultitaskDockManager.shared.windowHostingView)
-            if goesToSecondHalf {
-                LCWindowSnapManager.shared.requestPhoneSplitSlot(.second)
+            var goesToSecondHalf = false
+            if #available(iOS 16.0, *) {
+                goesToSecondHalf = wasPickingSplitApp ||
+                    LCWindowSnapManager.shared.prepareToAddPhoneSplitApp(in: MultitaskDockManager.shared.windowHostingView)
+                if goesToSecondHalf {
+                    LCWindowSnapManager.shared.requestPhoneSplitSlot(.second)
+                }
             }
             do {
                 try await app.runApp(multitask: true)
             } catch {
-                if goesToSecondHalf {
+                if goesToSecondHalf, #available(iOS 16.0, *) {
                     LCWindowSnapManager.shared.cancelPhoneSplitRequest()
                 }
                 errorInfo = error.localizedDescription
@@ -526,6 +537,35 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                     onPick: { app in openPickedMultitaskApp(app) },
                     onClose: { multitaskPickerPresent = false }
                 )
+            } else {
+                // iOS 15 has no split screen and the grid sheet needs
+                // iOS 16 detents; the dock's plus keeps the plain list
+                // it offered before, not a blank sheet.
+                NavigationView {
+                    Group {
+                        if multitaskPickerApps.isEmpty {
+                            Text("zc.multitask.addApp.noApps".loc)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding()
+                        } else {
+                            List(multitaskPickerApps, id: \.self) { app in
+                                Button(app.appInfo.displayName() ?? "") {
+                                    openPickedMultitaskApp(app)
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle("zc.multitask.addApp".loc)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("lc.common.cancel".loc) {
+                                multitaskPickerPresent = false
+                            }
+                        }
+                    }
+                }
+                .navigationViewStyle(StackNavigationViewStyle())
             }
         }
         .onAppear() {

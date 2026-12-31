@@ -109,7 +109,7 @@ struct LCMultitaskSplitPickerPanel: View {
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
-            let panel = Self.secondHalf(of: size)
+            let panel = Self.secondHalf(of: size, ratio: LCWindowSnapManager.shared.phoneSplitRatio)
             ZStack(alignment: .topLeading) {
                 Color.black
                 VStack(spacing: 0) {
@@ -173,15 +173,18 @@ struct LCMultitaskSplitPickerPanel: View {
         .padding(.bottom, 12)
     }
 
-    /// The split screen's second half when it starts, even: below the
-    /// middle and the divider's gap, or right of them in landscape.
-    static func secondHalf(of size: CGSize) -> CGRect {
+    /// The split screen's second half as the divider stands: below the
+    /// first half's share and the divider's gap, or right of them in
+    /// landscape. The share is the manager's ratio, not always even —
+    /// a split left waiting after its second app went away keeps the
+    /// share it had.
+    static func secondHalf(of size: CGSize, ratio: CGFloat) -> CGRect {
         let gap = 10.0
         if size.height >= size.width {
-            let start = (size.height * 0.5).rounded() + gap / 2
+            let start = (size.height * ratio).rounded() + gap / 2
             return CGRect(x: 0, y: start, width: size.width, height: size.height - start)
         }
-        let start = (size.width * 0.5).rounded() + gap / 2
+        let start = (size.width * ratio).rounded() + gap / 2
         return CGRect(x: start, y: 0, width: size.width - start, height: size.height)
     }
 

@@ -224,7 +224,18 @@
         [self.contentView addSubview:self.presenter.presentationView];
     }
     [self.view addSubview:_contentView];
-    
+
+    // Keep-alive (opt-in): let LCKeepAliveManager re-assert this guest
+    // scene foreground when the host backgrounds, so the guest does not
+    // pause itself on scene deactivation.
+    __weak typeof(self) weakSelfKA = self;
+    [LCKeepAliveManager.shared registerSceneReassertForContainer:self.dataUUID block:^{
+        [weakSelfKA.presenter.scene updateSettingsWithBlock:^(UIMutableApplicationSceneSettings *settings) {
+            settings.foreground = YES;
+            settings.deactivationReasons = 0;
+        }];
+    }];
+
     // If we have a staging URL scheme, pass it now
     NSString *launchUrl = [NSUserDefaults.standardUserDefaults stringForKey:@"launchAppUrlScheme"];
     if(launchUrl) {
@@ -366,6 +377,7 @@
         self.presenter = nil;
         
         [self.delegate appSceneVCAppDidExit:self];
+        [LCKeepAliveManager.shared unregisterSceneReassertForContainer:self.dataUUID];
         [MultitaskManager unregisterMultitaskContainerWithContainer:self.dataUUID];
     });
 }

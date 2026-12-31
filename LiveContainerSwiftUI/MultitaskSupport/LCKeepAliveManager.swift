@@ -9,6 +9,7 @@
 
 import AVFoundation
 import Foundation
+import UIKit
 
 @objc class LCKeepAliveManager: NSObject {
     @objc static let shared = LCKeepAliveManager()
@@ -18,6 +19,11 @@ import Foundation
     private var player: AVAudioPlayer?
     private var guestCount = 0
     private var observingInterruption = false
+    // Guest scene re-assert blocks, keyed by container dataUUID.
+    // A guest may pause itself when the host backgrounds (scene
+    // deactivation); re-asserting foreground keeps it running.
+    private var sceneReassertBlocks: [String: () -> Void] = [:]
+    private var observingLifecycle = false
 
     private var isEnabled: Bool {
         LCUtils.appGroupUserDefault.bool(forKey: Self.defaultsKey)
@@ -27,6 +33,43 @@ import Foundation
     @objc func guestCountChanged(_ count: Int) {
         guestCount = count
         refresh()
+    }
+
+    @objc func registerSceneReassert(forContainer container: String, block: @escaping () -> Void) {
+        sceneReassertBlocks[container] = block
+        observeLifecycleIfNeeded()
+    }
+
+    @objc func unregisterSceneReassert(forContainer container: String) {
+        sceneReassertBlocks.removeValue(forKey: container)
+    }
+
+    private func observeLifecycleIfNeeded() {
+        guard !observingLifecycle else { return }
+        observingLifecycle = true
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(hostDidEnterBackground),
+                           name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(hostWillEnterForeground),
+                           name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    @objc private func hostDidEnterBackground() {
+        guard isEnabled, guestCount > 0 else { return }
+        // Audio loop must be running before suspension; (re)start, then
+        // re-assert every guest scene foreground so guests don't pause.
+        start()
+        reassertGuestScenes()
+    }
+
+    @objc private func hostWillEnterForeground() {
+        guard isEnabled, guestCount > 0 else { return }
+        reassertGuestScenes()
+    }
+
+    private func reassertGuestScenes() {
+        for block in sceneReassertBlocks.values { block() }
+        NSLog("[LCKeepAlive] re-asserted %d guest scene(s)", sceneReassertBlocks.count)
     }
 
     /// Called when the settings toggle changes.

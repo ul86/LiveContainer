@@ -42,6 +42,9 @@ static void UIKitGuestHooksInit() {
         if (@available(iOS 16.0, *)) {
             swizzle(UIWindowScene.class, @selector(requestGeometryUpdateWithPreferences:errorHandler:), @selector(hook_requestGeometryUpdateWithPreferences:errorHandler:));
         }
+        // guoguo-2: some players rotate via status-bar orientation
+        // instead of scene geometry; catch that path too.
+        swizzle(UIApplication.class, @selector(setStatusBarOrientation:animated:), @selector(hook_setStatusBarOrientation:animated:));
     }
     NSInteger LCOrientationLockDirection = [NSUserDefaults.guestAppInfo[@"LCOrientationLock"] integerValue];
     if(LCOrientationLockDirection != 0 && [UIDevice.currentDevice userInterfaceIdiom] == UIUserInterfaceIdiomPhone) {
@@ -751,16 +754,28 @@ static LCControlAppURLHandling LCHandleControlAppURL(NSURL *url, NSString** modi
 }
 @end
 
+static void LCPostGuestOrientation(BOOL landscape) {
+    const char *home = getenv("HOME");
+    NSString *folder = home ? @(home).lastPathComponent : @"";
+    NSString *name = [NSString stringWithFormat:@"%s%@.%@", LC_GUEST_ORIENTATION_NOTIFICATION_PREFIX, folder, landscape ? @"landscape" : @"portrait"];
+    notify_post(name.UTF8String);
+}
+
+@implementation UIApplication(LiveContainerOrientationHook)
+- (void)hook_setStatusBarOrientation:(UIInterfaceOrientation)orientation animated:(BOOL)animated {
+    if (UIInterfaceOrientationIsLandscape(orientation)) LCPostGuestOrientation(YES);
+    else if (orientation == UIInterfaceOrientationPortrait) LCPostGuestOrientation(NO);
+    [self hook_setStatusBarOrientation:orientation animated:animated];
+}
+@end
+
 @implementation UIWindowScene(LiveContainerHook)
 - (void)hook_requestGeometryUpdateWithPreferences:(UIWindowSceneGeometryPreferences *)preferences errorHandler:(void (^)(NSError *))errorHandler {
     if (@available(iOS 16.0, *)) {
         if ([preferences isKindOfClass:UIWindowSceneGeometryPreferencesIOS.class]) {
             UIInterfaceOrientationMask mask = ((UIWindowSceneGeometryPreferencesIOS *)preferences).interfaceOrientations;
             BOOL landscapeOnly = (mask & UIInterfaceOrientationMaskLandscape) && !(mask & UIInterfaceOrientationMaskPortrait);
-            const char *home = getenv("HOME");
-            NSString *folder = home ? @(home).lastPathComponent : @"";
-            NSString *name = [NSString stringWithFormat:@"%s%@.%@", LC_GUEST_ORIENTATION_NOTIFICATION_PREFIX, folder, landscapeOnly ? @"landscape" : @"portrait"];
-            notify_post(name.UTF8String);
+            LCPostGuestOrientation(landscapeOnly);
         }
     }
     [self hook_requestGeometryUpdateWithPreferences:preferences errorHandler:errorHandler];

@@ -53,7 +53,7 @@
 	<key>CFBundleVersion</key>
 	<string>3.8.16</string>
 	<key>LCGuoguoVersion</key>
-	<string>guoguo-1</string>
+	<string>guoguo-2</string>
 	<key>GCSupportedGameControllers</key>
 	<array>
 		<dict>

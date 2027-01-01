@@ -709,6 +709,14 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     // app's fullscreen button expects. Exit restores both.
     [other minimizeWindow];
     [self requestHostInterfaceOrientations:UIInterfaceOrientationMaskLandscape inView:hostView];
+    // guoguo-2: rotation request can be dropped while the other half
+    // minimizes; retry once and force the guest frame to the new bounds.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (self->_guestFullscreenWindow != window) return;
+        [self requestHostInterfaceOrientations:UIInterfaceOrientationMaskLandscape inView:hostView];
+        [window updateVerticalConstraints];
+        [window.view layoutIfNeeded];
+    });
 }
 
 - (void)guestDidRequestPortrait:(DecoratedAppSceneViewController *)window {

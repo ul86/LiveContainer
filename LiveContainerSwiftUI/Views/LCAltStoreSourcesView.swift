@@ -545,14 +545,7 @@ struct LCSourcesView: View {
                         }
                         .padding(.vertical)
                     }
-                    .onChange(of: sharedModel.selectedTab) { tab in
-                        if tab == .sources {
-                            // guoguo: after scrolling deep into a large
-                            // source and switching tabs, the lazy stack
-                            // came back blank until scrolled. Reset to
-                            // the top so it renders immediately.
-                            scrollProxy.scrollTo("lcSourcesTop", anchor: .top)
-                        }
+                    // guoguo-2: keep scroll position on return; expanded state already kept.
                     }
                     }
                 }

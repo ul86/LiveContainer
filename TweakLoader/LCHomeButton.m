@@ -50,8 +50,8 @@
 @end
 
 @interface LCHomeButtonController ()
-@property (nonatomic, nullable) LCHomeButtonWindow *window;
-@property (nonatomic, nullable) UIButton *button;
+@property (nonatomic, strong, nullable) LCHomeButtonWindow *window;
+@property (nonatomic, strong, nullable) UIButton *button;
 @property (nonatomic) BOOL isLeaving;
 @end
 
@@ -176,7 +176,7 @@
         if ([delegate respondsToSelector:@selector(sceneWillResignActive:)]) {
             [delegate sceneWillResignActive:scene];
         }
-        [NSNotificationCenter.defaultCenter postNotificationName:UISceneWillResignActiveNotification object:scene];
+        [NSNotificationCenter.defaultCenter postNotificationName:UISceneWillDeactivateNotification object:scene];
         if ([delegate respondsToSelector:@selector(sceneDidEnterBackground:)]) {
             [delegate sceneDidEnterBackground:scene];
         }
@@ -222,8 +222,8 @@
 /// process; if still here a few seconds later, opening didn't work and
 /// the guest comes back to the foreground.
 - (void)goBackToLiveContainer {
-    Class sharedUtils = NSClassFromString(@"LCSharedUtils");
-    if (self.isLeaving || ![sharedUtils respondsToSelector:@selector(launchToGuestAppWithClassicMode:)]) {
+    Class sharedUtilsClass = NSClassFromString(@"LCSharedUtils");
+    if (self.isLeaving || ![sharedUtilsClass respondsToSelector:@selector(launchToGuestAppWithClassicMode:)]) {
         return;
     }
     self.isLeaving = YES;
@@ -238,7 +238,7 @@
         // Give the guest's background work a turn before reopening.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             @try {
-                [sharedUtils launchToGuestAppWithClassicMode:0];
+                [(id)sharedUtilsClass launchToGuestAppWithClassicMode:0];
             } @catch (NSException *exception) {
                 NSLog(@"[LC] LiveContainer couldn't open: %@", exception);
             }

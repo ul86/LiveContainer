@@ -206,7 +206,7 @@
         if ([delegate respondsToSelector:@selector(sceneDidBecomeActive:)]) {
             [delegate sceneDidBecomeActive:scene];
         }
-        [NSNotificationCenter.defaultCenter postNotificationName:UISceneDidBecomeActiveNotification object:scene];
+        [NSNotificationCenter.defaultCenter postNotificationName:UISceneDidActivateNotification object:scene];
     }
     if ([appDelegate respondsToSelector:@selector(applicationDidBecomeActive:)]) {
         [appDelegate applicationDidBecomeActive:app];

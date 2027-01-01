@@ -40,3 +40,36 @@ additive and independent of the split internals beyond `_first`/`_second`.
 - Partner contentView nil-checked before composing.
 - Frame ratio / scaleRatio / hosting-controller behaviour intentionally
   unchanged pending on-device verification.
+
+## Device fixes (2027-01-01 evening)
+- Black host background in composite PiP: `compositePiPActive` setter in
+  LCWindowSnapManager also hides `_phoneBackdrop`/`_divider`, revealing
+  the app list; clearing it restores them under the returning halves.
+- Remembered split pair: minimizing one half (yellow dot / capsule)
+  remembers both windows and `_ratio` in LCWindowSnapManager instead of
+  dissolving for good; opening either app (dock or app list, via
+  `bringMultitaskViewToFront`) calls `restoreRememberedPhoneSplitForWindow:`
+  and both return to their halves. Leaving for good forgets the pair:
+  divider dragged to the screen end, green button, or the window menu's
+  new "Exit Split Screen" item (all set `_dissolvePhoneSplitExplicitly`);
+  forming a new split, cancelling, or either app closing also forgets.
+  Restore suppresses `windowVisibilityDidChange` while unhiding halves.
+  zC public source dissolves on minimize exactly as upstream did; this
+  remembered-pair layer is additive inside LCWindowSnapManager plus one
+  dock call site and one menu item, so it re-applies cleanly upstream.
+- Restore animation: composite willStop puts both halves back at their
+  final split positions in one no-animation transaction (backdrop/divider
+  first, content views home with guest-bounds frames) and fades them in
+  together; didStop then only clears state. Previously content stayed on
+  the canvas until didStop, so the system restore stretched it toward the
+  source half over empty fading windows: overlap, black side, landing jump.
+- TweakLoader stale-copy fix: `signTweaks` (module page signature button,
+  force; and app-launch signing after importing a plugin) included
+  Tweaks/TweakLoader.dylib. It is a symlink into the bundle; the signer
+  copies through it and renames a regular signed file over the link,
+  freezing that loader version in the tweaks folder. LCBootstrap only
+  created the link when missing, so after an LC update guests kept loading
+  the old loader and guest-side split/Home-button hooks silently reverted.
+  Fix: signTweaks skips TweakLoader.dylib (bundle-signed already), and
+  LCBootstrap re-points the link at the current bundle loader on every
+  guest launch, repairing a stale link or materialized copy automatically.

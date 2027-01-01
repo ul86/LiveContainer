@@ -116,8 +116,16 @@ API_AVAILABLE(ios(16.0))
 /// screen again.
 - (void)cancelPhoneSplit;
 /// Ends the split screen with `window` filling the screen, and the other
-/// app in the dock, as `window`'s green button does.
+/// app in the dock, as `window`'s green button does. This is an explicit
+/// exit: the split pair is forgotten, not remembered for restoring.
 - (void)makeFullScreenFromPhoneSplit:(DecoratedAppSceneViewController *)window;
+/// Brings back a split screen one half of which was minimized into the
+/// dock: minimizing remembers the pair and their share of the screen, and
+/// opening either app again puts both back in their halves. Says whether
+/// it did; NO when `window` isn't half of a remembered pair. Dragging the
+/// divider to the end of the screen, or leaving by the green button or
+/// the window menu, dissolves the pair for good instead.
+- (BOOL)restoreRememberedPhoneSplitForWindow:(DecoratedAppSceneViewController *)window NS_SWIFT_NAME(restoreRememberedPhoneSplit(forWindow:));
 /// Makes room beside the app that shows for an app added from the multitask
 /// dock: an app filling the screen goes into the first half, and in a split
 /// screen the second half takes the new app. Says whether an app shows to go

@@ -637,6 +637,15 @@ class AppInfoProvider {
            LCWindowSnapManager.shared.claimPhoneSplitRequest(forWindow: decoratedVC) {
             return true
         }
+        // Or it is half of a split screen the other half of which was
+        // minimized: opening either app brings both back to their halves.
+        // A PiP window keeps its own way back, below.
+        if let decoratedVC = targetView._viewDelegate() as? DecoratedAppSceneViewController,
+           !PiPManager.shared.isPiP(withDecoratedVC: decoratedVC),
+           LCWindowSnapManager.shared.restoreRememberedPhoneSplit(forWindow: decoratedVC) {
+            decoratedVC.revealWindowControls()
+            return true
+        }
         animateViewAppearance(targetView, from: center, in: window)
         return true
     }

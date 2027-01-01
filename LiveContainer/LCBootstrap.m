@@ -432,16 +432,22 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
     }
     setenv("LC_GLOBAL_TWEAKS_FOLDER", tweakFolder.UTF8String, 1);
 
-    // Update TweakLoader symlink
+    // Update TweakLoader symlink. It must always point at the loader in
+    // the current bundle: signing tweaks used to copy through the symlink
+    // and rename a regular file over it, freezing an old loader in the
+    // tweaks folder, and the old exists-check then never refreshed it, so
+    // guest-side hooks (split window, Home button) silently reverted after
+    // an LC update. Repair a stale link or a materialized copy on launch.
     NSString *tweakLoaderPath = [tweakFolder stringByAppendingPathComponent:@"TweakLoader.dylib"];
-    if (![fm fileExistsAtPath:tweakLoaderPath]) {
+    NSString *lcBundlePath = NSBundle.mainBundle.bundlePath;
+    if([lcBundlePath hasSuffix:@"PlugIns/LiveProcess.appex"]) {
+        // traverse back to LiveContainer.app
+        lcBundlePath = lcBundlePath.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+    }
+    NSString *target = [lcBundlePath stringByAppendingPathComponent:@"Frameworks/TweakLoader.dylib"];
+    NSString *linkTarget = [fm destinationOfSymbolicLinkAtPath:tweakLoaderPath error:nil];
+    if (![linkTarget isEqualToString:target]) {
         remove(tweakLoaderPath.UTF8String);
-        NSString *bundlePath = NSBundle.mainBundle.bundlePath;
-        if([bundlePath hasSuffix:@"PlugIns/LiveProcess.appex"]) {
-            // traverse back to LiveContainer.app
-            bundlePath = bundlePath.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
-        }
-        NSString *target = [bundlePath stringByAppendingPathComponent:@"Frameworks/TweakLoader.dylib"];
         symlink(target.UTF8String, tweakLoaderPath.UTF8String);
     }
 

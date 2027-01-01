@@ -1888,9 +1888,18 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
 #pragma mark - Window menu
 
 /// The window's menu: its app's PID, and picture in picture and scale.
+/// In an iPhone split screen it also leaves the split for good, as the
+/// green button does; minimizing alone remembers the pair instead.
 - (UIMenu *)windowMenuTitled:(NSString *)title {
     if (!self.appSceneVC.isAppRunning) {
         return [UIMenu menuWithTitle:NSLocalizedString(@"lc.multitaskAppWindow.appTerminated", nil) children:@[]];
+    }
+    if (self.isPhoneSplit) {
+        __weak typeof(self) weakSelf = self;
+        UIAction *exitSplit = [UIAction actionWithTitle:@"lc.multitask.exitSplit".loc image:[UIImage systemImageNamed:@"rectangle.split.1x2"] identifier:nil handler:^(UIAction * _Nonnull action) {
+            [weakSelf maximizeWindow];
+        }];
+        return [UIMenu menuWithTitle:title children:[@[exitSplit] arrayByAddingObjectsFromArray:self.windowMenuItems]];
     }
     return [UIMenu menuWithTitle:title children:self.windowMenuItems];
 }

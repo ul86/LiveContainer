@@ -408,7 +408,12 @@
 }
 
 + (NSString *)getVersionInfo {
-    return [NSString stringWithFormat:@"Version %@-%@",
+    // Guoguo's own build numbering (guoguo-1, guoguo-2, ...), bumped
+    // each build in Info.plist so versions are tellable apart on device.
+    // CFBundleShortVersionString stays numeric for signing/install.
+    NSString *guoguoVersion = NSBundle.mainBundle.infoDictionary[@"LCGuoguoVersion"];
+    return [NSString stringWithFormat:@"Version %@ %@-%@",
+            guoguoVersion ?: @"",
             NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],
             NSBundle.mainBundle.infoDictionary[@"LCVersionInfo"]];
 }

@@ -37,6 +37,11 @@ static void UIKitGuestHooksInit() {
     // Only an app in a multitasking window has one to bring forward.
     if (NSUserDefaults.isLiveProcess) {
         swizzle(UIApplication.class, @selector(sendEvent:), @selector(hook_sendEvent:));
+        // Video fullscreen asks the guest scene for landscape; tell the
+        // host, which owns the real window and can rotate for us.
+        if (@available(iOS 16.0, *)) {
+            swizzle(UIWindowScene.class, @selector(requestGeometryUpdateWithPreferences:errorHandler:), @selector(hook_requestGeometryUpdateWithPreferences:errorHandler:));
+        }
     }
     NSInteger LCOrientationLockDirection = [NSUserDefaults.guestAppInfo[@"LCOrientationLock"] integerValue];
     if(LCOrientationLockDirection != 0 && [UIDevice.currentDevice userInterfaceIdiom] == UIUserInterfaceIdiomPhone) {
@@ -743,6 +748,22 @@ static LCControlAppURLHandling LCHandleControlAppURL(NSURL *url, NSString** modi
     } else {
         [self hook_openURL:url options:options completionHandler:completion];
     }
+}
+@end
+
+@implementation UIWindowScene(LiveContainerHook)
+- (void)hook_requestGeometryUpdateWithPreferences:(UIWindowSceneGeometryPreferences *)preferences errorHandler:(void (^)(NSError *))errorHandler {
+    if (@available(iOS 16.0, *)) {
+        if ([preferences isKindOfClass:UIWindowSceneGeometryPreferencesIOS.class]) {
+            UIInterfaceOrientationMask mask = ((UIWindowSceneGeometryPreferencesIOS *)preferences).interfaceOrientations;
+            BOOL landscapeOnly = (mask & UIInterfaceOrientationMaskLandscape) && !(mask & UIInterfaceOrientationMaskPortrait);
+            const char *home = getenv("HOME");
+            NSString *folder = home ? @(home).lastPathComponent : @"";
+            NSString *name = [NSString stringWithFormat:@"%s%@.%@", LC_GUEST_ORIENTATION_NOTIFICATION_PREFIX, folder, landscapeOnly ? @"landscape" : @"portrait"];
+            notify_post(name.UTF8String);
+        }
+    }
+    [self hook_requestGeometryUpdateWithPreferences:preferences errorHandler:errorHandler];
 }
 @end
 

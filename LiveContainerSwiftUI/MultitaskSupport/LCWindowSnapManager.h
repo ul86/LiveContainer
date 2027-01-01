@@ -131,5 +131,20 @@ API_AVAILABLE(ios(16.0))
 /// screen the second half takes the new app. Says whether an app shows to go
 /// beside; with none, the new app fills the screen.
 - (BOOL)prepareToAddPhoneSplitAppInView:(UIView *)hostView NS_SWIFT_NAME(prepareToAddPhoneSplitApp(in:));
+/// Brings a running app forward into the second half of the split screen
+/// showing, replacing the app there (which goes into the dock), as adding
+/// a third app does. Says whether it did; NO when no split shows or the
+/// window is already one of its halves. Without this, an app replaced
+/// earlier came back from the dock at its full-screen frame over the
+/// split screen, breaking the layout.
+- (BOOL)bringWindowIntoPhoneSplit:(DecoratedAppSceneViewController *)window NS_SWIFT_NAME(bringWindowIntoPhoneSplit(_:));
+/// A guest in the split screen asked for landscape-only orientations
+/// (video fullscreen): the request only reaches its own scene, so the
+/// host lifts it out of the split to fill the screen and rotates to
+/// landscape. The pair is remembered, as when a half is minimized.
+- (void)guestDidRequestLandscapeFullscreen:(DecoratedAppSceneViewController *)window;
+/// The guest gave orientations back (fullscreen exited): restore the
+/// remembered split and portrait, if this window was lifted for it.
+- (void)guestDidRequestPortrait:(DecoratedAppSceneViewController *)window;
 
 @end

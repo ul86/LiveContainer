@@ -637,6 +637,15 @@ class AppInfoProvider {
            LCWindowSnapManager.shared.claimPhoneSplitRequest(forWindow: decoratedVC) {
             return true
         }
+        // While a split screen shows, another running app comes forward
+        // into its second half, replacing the app there, instead of
+        // covering the split at its full-screen frame.
+        if let decoratedVC = targetView._viewDelegate() as? DecoratedAppSceneViewController,
+           !PiPManager.shared.isPiP(withDecoratedVC: decoratedVC),
+           LCWindowSnapManager.shared.bringWindowIntoPhoneSplit(decoratedVC) {
+            decoratedVC.revealWindowControls()
+            return true
+        }
         // Or it is half of a split screen the other half of which was
         // minimized: opening either app brings both back to their halves.
         // A PiP window keeps its own way back, below.

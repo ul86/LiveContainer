@@ -220,8 +220,12 @@ static PiPManager* sharedInstance = nil;
         // source half while the empty windows faded in underneath: the
         // halves overlapped mid-animation, black showed on the side the
         // canvas had not reached, and everything jumped on landing.
-        // Backdrop/divider return first so no black shows behind them.
-        LCWindowSnapManager.shared.compositePiPActive = NO;
+        // Keep compositePiPActive set until BOTH halves are unhidden:
+        // unhiding the first half fires windowVisibilityDidChange, and
+        // with the flag already cleared it sees the second half still
+        // hidden and dissolves the split, leaving one app full screen
+        // (2027-01-01 recording: PiP tap returned to a single app).
+        // The backdrop/divider come back with the flag, right after.
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         for (AppSceneViewController *guest in self.displayingVCs) {
@@ -244,6 +248,7 @@ static PiPManager* sharedInstance = nil;
             [window.view layoutIfNeeded];
         }
         [CATransaction commit];
+        LCWindowSnapManager.shared.compositePiPActive = NO;
         self.compositeGuestsRestoredEarly = YES;
         NSArray<AppSceneViewController*> *guests = self.displayingVCs;
         [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
@@ -274,9 +279,10 @@ static PiPManager* sharedInstance = nil;
     self.displayingVCs = nil;
     self.compositeFrames = nil;
     self.compositeGuestsRestoredEarly = NO;
-    // Backdrop/divider back before the halves, so no black shows behind
-    // them while they return. No-op when willStop already restored them.
-    LCWindowSnapManager.shared.compositePiPActive = NO;
+    // Keep compositePiPActive set while the halves unhide (see willStop):
+    // clearing it first lets the first unhide dissolve the split while
+    // the second half is still hidden. Cleared after the loop, before
+    // the visibility sync below. No-op when willStop already restored.
     for (AppSceneViewController *guest in guests) {
         guest.shouldIgnoreSceneUpdates = NO;
         if (!restoredEarly && guest.contentView) {
@@ -292,6 +298,7 @@ static PiPManager* sharedInstance = nil;
         // resize if needed (eg orientation differs)
         [(DecoratedAppSceneViewController *)guest.delegate updateVerticalConstraints];
     }
+    LCWindowSnapManager.shared.compositePiPActive = NO;
     // Both halves are back; visibility changes mean the usual thing
     // again. Sync once so the divider catches up on anything the
     // composite suppression skipped while PiP was up.

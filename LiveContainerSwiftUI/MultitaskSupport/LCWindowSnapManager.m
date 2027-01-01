@@ -83,6 +83,8 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     /// A remembered pair is coming back: unhiding one half while the
     /// other is still in the dock must not dissolve it again.
     BOOL _restoringRememberedPhoneSplit;
+    /// The window lifted out of the split for guest landscape fullscreen.
+    __weak DecoratedAppSceneViewController *_guestFullscreenWindow;
 }
 
 + (BOOL)usesPhoneLayout {
@@ -660,6 +662,65 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
         return YES;
     }
     return NO;
+}
+
+- (BOOL)bringWindowIntoPhoneSplit:(DecoratedAppSceneViewController *)window {
+    if (!LCWindowSnapManager.usesPhoneLayout || !window.view.superview) {
+        return NO;
+    }
+    // Only while a split screen shows (or waits for its second app), and
+    // only for an app that isn't already one of its halves.
+    if (!_first || _first.view.hidden || window == _first || window == _second) {
+        return NO;
+    }
+    if (_first.view.superview != window.view.superview) {
+        return NO;
+    }
+    [self snapPhoneWindow:window toSlot:LCWindowSnapSlotSecond];
+    return YES;
+}
+
+- (void)requestHostInterfaceOrientations:(UIInterfaceOrientationMask)mask inView:(UIView *)hostView {
+    if (@available(iOS 16.0, *)) {
+        UIWindowScene *scene = hostView.window.windowScene;
+        if (scene) {
+            UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];
+            [scene requestGeometryUpdateWithPreferences:preferences errorHandler:nil];
+        }
+    }
+}
+
+- (void)guestDidRequestLandscapeFullscreen:(DecoratedAppSceneViewController *)window {
+    if (!LCWindowSnapManager.usesPhoneLayout || _guestFullscreenWindow) {
+        return;
+    }
+    DecoratedAppSceneViewController *other = _first == window ? _second : (_second == window ? _first : nil);
+    if (!other || window.view.hidden) {
+        return;
+    }
+    UIView *hostView = window.view.superview;
+    if (!hostView || [self stacksVerticallyInView:hostView] == NO) {
+        return;
+    }
+    _guestFullscreenWindow = window;
+    // Minimizing the other half remembers the pair and leaves this one
+    // filling the screen (windowVisibilityDidChange); then rotate the
+    // host so the guest gets a real landscape full screen, as a video
+    // app's fullscreen button expects. Exit restores both.
+    [other minimizeWindow];
+    [self requestHostInterfaceOrientations:UIInterfaceOrientationMaskLandscape inView:hostView];
+}
+
+- (void)guestDidRequestPortrait:(DecoratedAppSceneViewController *)window {
+    if (_guestFullscreenWindow != window) {
+        return;
+    }
+    _guestFullscreenWindow = nil;
+    UIView *hostView = window.view.superview;
+    if (hostView) {
+        [self requestHostInterfaceOrientations:UIInterfaceOrientationMaskPortrait inView:hostView];
+    }
+    [self restoreRememberedPhoneSplitForWindow:window];
 }
 
 /// Puts a window into a half of the split screen. The first half starts a

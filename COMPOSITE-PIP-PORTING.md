@@ -88,3 +88,47 @@ additive and independent of the split internals beyond `_first`/`_second`.
   an insets-only update that resets contentView to the stale scene
   frame. Porting: keep the mask None for virtual-window guests;
   only native-window mode (MultitaskAppWindow) may set it flexible.
+- Composite PiP tap returned to a single app (2027-01-01 recording):
+  willStop cleared compositePiPActive before unhiding the halves, so
+  unhiding the first half fired windowVisibilityDidChange while the
+  second was still hidden and dissolved the split. Fix: keep the flag
+  set until both halves are unhidden (willStop and the shared
+  restoreGuestsAfterPiP path), clear it before the final visibility
+  sync. minimizeWindowPiP's completion also only hides when its fade
+  actually finished, so a mid-fade stop cannot re-hide a half.
+- Third app broke the split layout (2027-01-01 recording): adding a
+  third app replaced the second half correctly, but tapping the
+  replaced app in the dock brought it back at its full-screen frame
+  over the split. Fix: LCWindowSnapManager bringWindowIntoPhoneSplit:
+  swaps a running app into the second half while a split shows, called
+  from MultitaskDockView bringMultitaskViewToFront before the
+  remembered-pair restore (PiP windows keep their own way back).
+- Version display: Info.plist LCGuoguoVersion (guoguo-1, bump each
+  build), shown first in LCUtils getVersionInfo; bundle versions stay
+  numeric for signing/install.
+- Guest video fullscreen in portrait split (2027-01-01 recording,
+  Kazumi): fullscreen only asks the guest scene for landscape
+  orientations (Flutter setPreferredOrientations ->
+  requestGeometryUpdateWithPreferences on the guest UIWindowScene);
+  nothing reached the host, so the guest stayed a portrait half and
+  the 16:9 video did not grow. Fix: TweakLoader (LiveProcess guests)
+  hooks that request and posts a Darwin notification named for the
+  container (LC_GUEST_ORIENTATION_NOTIFICATION_PREFIX in utils.h,
+  ".landscape"/".portrait"); DecoratedAppSceneViewController listens
+  beside the window-touched notification and forwards to
+  LCWindowSnapManager guestDidRequestLandscapeFullscreen: /
+  guestDidRequestPortrait:. Entering minimizes the other half (the
+  pair is remembered as usual), lifts the guest full screen, and
+  requests landscape geometry on the host scene; exiting requests
+  portrait and restores the remembered split. Portrait split only;
+  needs device verification that the guest hook fires and the host
+  rotation is accepted.
+- Source list cap removed (guoguo-1): LCAltStoreSourcesView section
+  showed only first 50 apps plus a "too many apps, use search" note.
+  Now shows all apps in a LazyVStack so large merged sources (400+)
+  load while scrolling instead of rendering eagerly.
+- Sources tab blank on return (2027-01-01): onAppear collapsed all
+  expanded sources while the scroll offset stayed deep in a large
+  (417-app) source, leaving a blank page until scrolling up. Fix in
+  LCAltStoreSourcesView: keep expanded state across appearances and
+  scroll back to a top anchor when the sources tab is reselected.

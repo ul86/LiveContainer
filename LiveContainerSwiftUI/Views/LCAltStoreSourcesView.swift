@@ -510,8 +510,12 @@ struct LCSourcesView: View {
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
+                    // guoguo: ScrollViewReader + top anchor so returning
+                    // to this tab can reset the offset (see onChange).
+                    ScrollViewReader { scrollProxy in
                     ScrollView {
                         LazyVStack(spacing: 16) {
+                            Color.clear.frame(height: 1).id("lcSourcesTop")
                             ForEach(viewModel.sources, id: \.id) { item in
                                 let apps = filteredApps(for: item)
                                 AltStoreSourceSectionView(
@@ -540,6 +544,16 @@ struct LCSourcesView: View {
                             }
                         }
                         .padding(.vertical)
+                    }
+                    .onChange(of: sharedModel.selectedTab) { tab in
+                        if tab == .sources {
+                            // guoguo: after scrolling deep into a large
+                            // source and switching tabs, the lazy stack
+                            // came back blank until scrolled. Reset to
+                            // the top so it renders immediately.
+                            scrollProxy.scrollTo("lcSourcesTop", anchor: .top)
+                        }
+                    }
                     }
                 }
             }
@@ -616,7 +630,9 @@ struct LCSourcesView: View {
             if sharedModel.selectedTab == .sources {
                 viewModel.loadSourcesIfNeeded()
             }
-            expandedSources = []
+            // guoguo: do not collapse expanded sources on every
+            // appearance; collapsing under a deep scroll offset left
+            // the sources tab blank until the user scrolled up.
             if !isViewAppeared {
                 guard sharedModel.selectedTab == .sources, let link = sharedModel.deepLink else { return }
                 sharedModel.deepLink = nil
@@ -928,8 +944,10 @@ private struct AltStoreSourceSectionView: View {
                         .fill(Color(uiColor: UIColor.secondarySystemBackground))
                 )
             } else if let source = item.source, isExpanded || isFiltering {
-                VStack(spacing: 12) {
-                    ForEach(filteredApps[0..<min(50, filteredApps.count)]) { app in
+                // guoguo: no 50-app cap; LazyVStack so large merged
+                // sources (400+ apps) load as the user scrolls.
+                LazyVStack(spacing: 12) {
+                    ForEach(filteredApps) { app in
                         LCSourceAppBanner(app: app, source: source, installAction: onInstall)
                     }
                     if filteredApps.isEmpty {
@@ -939,11 +957,6 @@ private struct AltStoreSourceSectionView: View {
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    } else if filteredApps.count > 50 {
-                        Text("lc.sources.section.tooManyApps".loc)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             } else if item.isLoading {

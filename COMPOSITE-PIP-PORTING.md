@@ -29,3 +29,14 @@ additive and independent of the split internals beyond `_first`/`_second`.
 - Starting PiP from either half shows both; stopping returns both to the
   split screen.
 - Single-app PiP (no split partner) must behave exactly as before.
+
+## Review fixes (three-way checklist, 2027-01-01)
+- failedToStart shares the idempotent `restoreGuestsAfterPiP` path with
+  didStop; a failed start restores both halves instead of stranding them.
+- Restore clears displayingVC/displayingVCs/compositeFrames first;
+  delegate callbacks ignore any controller that is not the current one.
+- Restore clears compositePiPActive then syncs windowVisibilityDidChange
+  once so the divider catches up.
+- Partner contentView nil-checked before composing.
+- Frame ratio / scaleRatio / hosting-controller behaviour intentionally
+  unchanged pending on-device verification.

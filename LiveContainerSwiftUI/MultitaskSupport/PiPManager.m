@@ -76,7 +76,7 @@ static PiPManager* sharedInstance = nil;
 - (NSArray<AppSceneViewController*> *)guestsForPiPWithVC:(AppSceneViewController*)vc {
     DecoratedAppSceneViewController *window = (id)vc.delegate;
     DecoratedAppSceneViewController *partner = [LCWindowSnapManager.shared splitPartnerForWindow:window];
-    if (!partner || !partner.appSceneVC || partner.view.hidden) {
+    if (!partner || !partner.appSceneVC || !partner.appSceneVC.contentView || partner.view.hidden) {
         return @[vc];
     }
     // First half first, whichever half PiP was started from.
@@ -164,6 +164,7 @@ static PiPManager* sharedInstance = nil;
 
 // PIP delegate
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
+    if (pictureInPictureController != self.pipController) return;
     if (self.isComposite) {
         // Hiding both halves would normally dissolve the split screen;
         // hold it together until PiP stops and both windows return.
@@ -171,8 +172,10 @@ static PiPManager* sharedInstance = nil;
         for (AppSceneViewController *guest in self.displayingVCs) {
             [(DecoratedAppSceneViewController *)guest.delegate minimizeWindowPiP];
             CGRect frame = [self.compositeFrames[[NSValue valueWithPointer:(__bridge void *)guest]] CGRectValue];
-            guest.contentView.frame = frame;
-            [self.pipVideoCallContentView addSubview:guest.contentView];
+            if (guest.contentView) {
+                guest.contentView.frame = frame;
+                [self.pipVideoCallContentView addSubview:guest.contentView];
+            }
             [guest setBackgroundNotificationEnabled:false];
             guest.shouldIgnoreSceneUpdates = YES;
         }
@@ -204,21 +207,41 @@ static PiPManager* sharedInstance = nil;
 }
 
 - (void)pictureInPictureControllerWillStopPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
+    if (pictureInPictureController != self.pipController) return;
     for (AppSceneViewController *guest in self.displayingVCs) {
         guest.shouldIgnoreSceneUpdates = NO;
         [(DecoratedAppSceneViewController *)guest.delegate unminimizeWindowPiP];
     }
 }
 
-- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
-    for (AppSceneViewController *guest in self.displayingVCs) {
-        [guest.view insertSubview:guest.contentView atIndex:0];
+/// Puts every guest back where it was before PiP: content view home,
+/// window unminimized, background notifications and scene updates back
+/// on, split-screen visibility rules live again. Shared by didStop and
+/// failedToStart so a PiP that never started cannot strand the split
+/// halves hidden on the composite canvas. Idempotent: with no guests
+/// showing it does nothing, so repeat or late callbacks are harmless.
+- (void)restoreGuestsAfterPiP {
+    if (!self.displayingVCs.count) return;
+    NSArray<AppSceneViewController*> *guests = self.displayingVCs;
+    // Clear first: re-entrant callbacks see no guests and no-op.
+    self.displayingVC = nil;
+    self.displayingVCs = nil;
+    self.compositeFrames = nil;
+    for (AppSceneViewController *guest in guests) {
+        guest.shouldIgnoreSceneUpdates = NO;
+        if (guest.contentView) {
+            [guest.view insertSubview:guest.contentView atIndex:0];
+        }
         [guest setBackgroundNotificationEnabled:true];
+        [(DecoratedAppSceneViewController *)guest.delegate unminimizeWindowPiP];
         // resize if needed (eg orientation differs)
         [(DecoratedAppSceneViewController *)guest.delegate updateVerticalConstraints];
     }
-    // Both halves are back; visibility changes mean the usual thing again.
+    // Both halves are back; visibility changes mean the usual thing
+    // again. Sync once so the divider catches up on anything the
+    // composite suppression skipped while PiP was up.
     LCWindowSnapManager.shared.compositePiPActive = NO;
+    [LCWindowSnapManager.shared windowVisibilityDidChange];
 
     self.pipVideoCallContentView.transform = CGAffineTransformIdentity;
     if([NSUserDefaults.lcSharedDefaults boolForKey:@"LCAutoEndPiP"]) {
@@ -228,12 +251,21 @@ static PiPManager* sharedInstance = nil;
     // FIXME: HostingController path causes a tiny flicker during transition to and from PiP.
 }
 
+- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
+    if (pictureInPictureController != self.pipController) return;
+    [self restoreGuestsAfterPiP];
+}
+
 - (void)pictureInPictureController:(AVPictureInPictureController *)pictureInPictureController failedToStartPictureInPictureWithError:(NSError *)error {
     NSLog(@"%@", error.description);
-    LCWindowSnapManager.shared.compositePiPActive = NO;
+    if (pictureInPictureController != self.pipController) return;
+    // willStart may already have minimized both halves and moved their
+    // content onto the canvas; restore exactly like a normal stop.
+    [self restoreGuestsAfterPiP];
 }
 
 - (void)observeValueForKeyPath:(NSString*)keyPath ofObject:(NSObject*)object change:(NSDictionary<NSString *,id> *) change context:(void *) context {
+    if (!self.displayingVCs.count) return;
     CGRect rect = [change[@"new"] CGRectValue];
     if (self.isComposite) {
         // One uniform scale for the whole canvas, so the two halves keep

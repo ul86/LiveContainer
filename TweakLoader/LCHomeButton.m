@@ -113,41 +113,37 @@
 }
 
 - (void)showInScene:(UIWindowScene *)scene {
-    @try {
-        if (self.window.windowScene == scene || ![self appHasWindowInScene:scene]) {
-            return;
-        }
-        if (self.window) {
-            self.window.windowScene = scene;
-            self.window.hidden = NO;
-            return;
-        }
-        UIViewController *root = [[UIViewController alloc] init];
-        root.view.backgroundColor = UIColor.clearColor;
-        UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
-        button.frame = CGRectMake(16, 120, 48, 48);
-        button.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.45];
-        button.layer.cornerRadius = 24;
-        button.layer.borderColor = [UIColor.whiteColor colorWithAlphaComponent:0.35].CGColor;
-        button.layer.borderWidth = 0.5;
-        [button setImage:[UIImage systemImageNamed:@"house.fill"] forState:UIControlStateNormal];
-        button.tintColor = UIColor.whiteColor;
-        button.accessibilityLabel = @"Home";
-        [button addTarget:self action:@selector(goBackToLiveContainer) forControlEvents:UIControlEventTouchUpInside];
-        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragButton:)];
-        [button addGestureRecognizer:pan];
-        [root.view addSubview:button];
-        self.button = button;
-
-        LCHomeButtonWindow *window = [[LCHomeButtonWindow alloc] initWithWindowScene:scene];
-        window.windowLevel = UIWindowLevelAlert + 1;
-        window.backgroundColor = UIColor.clearColor;
-        window.rootViewController = root;
-        self.window = window;
-        window.hidden = NO;
-    } @catch (NSException *exception) {
-        NSLog(@"[LC] The Home button couldn't show: %@", exception);
+    if (self.window.windowScene == scene || ![self appHasWindowInScene:scene]) {
+        return;
     }
+    if (self.window) {
+        self.window.windowScene = scene;
+        self.window.hidden = NO;
+        return;
+    }
+    UIViewController *root = [[UIViewController alloc] init];
+    root.view.backgroundColor = UIColor.clearColor;
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+    button.frame = CGRectMake(16, 120, 48, 48);
+    button.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.45];
+    button.layer.cornerRadius = 24;
+    button.layer.borderColor = [UIColor.whiteColor colorWithAlphaComponent:0.35].CGColor;
+    button.layer.borderWidth = 0.5;
+    [button setImage:[UIImage systemImageNamed:@"house.fill"] forState:UIControlStateNormal];
+    button.tintColor = UIColor.whiteColor;
+    button.accessibilityLabel = @"Home";
+    [button addTarget:self action:@selector(goBackToLiveContainer) forControlEvents:UIControlEventTouchUpInside];
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragButton:)];
+    [button addGestureRecognizer:pan];
+    [root.view addSubview:button];
+    self.button = button;
+
+    LCHomeButtonWindow *window = [[LCHomeButtonWindow alloc] initWithWindowScene:scene];
+    window.windowLevel = UIWindowLevelAlert + 1;
+    window.backgroundColor = UIColor.clearColor;
+    window.rootViewController = root;
+    self.window = window;
+    window.hidden = NO;
 }
 
 - (void)dragButton:(UIPanGestureRecognizer *)pan {
@@ -237,11 +233,7 @@
         [self announceDeparture];
         // Give the guest's background work a turn before reopening.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            @try {
-                [(id)sharedUtilsClass launchToGuestAppWithClassicMode:0];
-            } @catch (NSException *exception) {
-                NSLog(@"[LC] LiveContainer couldn't open: %@", exception);
-            }
+            [(id)sharedUtilsClass launchToGuestAppWithClassicMode:0];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 self.isLeaving = NO;
                 [self announceReturn];

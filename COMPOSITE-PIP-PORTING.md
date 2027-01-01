@@ -139,3 +139,52 @@ additive and independent of the split internals beyond `_first`/`_second`.
   scroll position on return instead of scrolling to top.
 - guoguo-2 build retrigger round 31 (queue timeout).
 - guoguo-2 build retrigger round 32 (queue timeout).
+- guoguo-3 (2027-01-02): merged source disappeared after reinstall —
+  source URLs were in UserDefaults.standard (lost with a fresh
+  container) while apps live in the App Group. Now persisted to
+  LCUtils.appGroupUserDefault (standard kept as legacy fallback/write),
+  Guo's merged source auto-seeded back if missing unless deliberately
+  removed (LCGuoguoMergedSourceRemoved), and refreshSource always
+  assigns the decoded source (cache-equal early return left it nil).
+- guoguo-3 icon: LinaBell avatar in LC frame, pink Guo-3 label at
+  bottom; regenerate per build with tools/guoguo-icon.py Guo-N
+  (base tools/guoguo-icon-base.png), bump with LCGuoguoVersion.
+- guoguo-3 composite float + guest command step 1 (2027-01-02):
+  LCCompositeFloatManager (new, MultitaskSupport) shrinks both split
+  guests into one draggable/resizable float over other LC windows;
+  guests are not reparented, only frames shrink, chrome hit-tests
+  toolbar/divider/resize-corner only so taps/scrolls/typing reach the
+  live guests. Main 62% / secondary 38% stacked, divider drag adjusts
+  ratio, double-tap divider or toolbar button swaps main/secondary,
+  toolbar drag edge-snaps, pinch/corner resizes. Entry: long-press
+  split divider or window menu 复合浮窗; restore returns both halves
+  (snap slots never change). Snap manager compositeFloatActive guards
+  layout/visibility/divider/claim/prepare/bring-into-split; host view
+  keeps float above third apps and relayouts on rotation; minimize,
+  maximize, guest fullscreen, PiP start and guest exit restore the
+  float first. Icon standard: LinaBell avatar full-bleed, Guo-N label
+  top-right (tools/guoguo-icon.py Guo-N).
+  Guest command step 1 (no networking): LCGuestCommandTester (host,
+  Settings > 多任务 test button) writes command.json into the
+  frontmost guest container Library/Caches/LCGuestCommand and posts
+  Darwin LC_GUEST_COMMAND_NOTIFICATION_PREFIX+dataUUID; TweakLoader
+  guest hook taps itself at the percentage point (layered synthetic
+  touch, method reported), screenshots itself, writes result.json +
+  screenshot.jpg and posts the result notification. Only tap +
+  screenshot; relay/pairing is step 2. Needs device verification:
+  float touch/keyboard, third-app-under-float, synthetic tap method
+  on iOS 27.2.1, screenshot of remote scene content.
+
+- 霸陵一哥必须修（guoguo-3）：LCMultitaskSettingView 加 @available(iOS 16.0)；LCCompositeFloatManager/LCGuestCommandTester 的 ObjC 类扩展加 API_AVAILABLE(ios(16.0))（头文件已有）；浮窗 divider 触摸高 10→28pt、pill 居中。
+- UX 优先项（guoguo-3，霸气八舅清单）：分屏首次轻提示「长按分隔条，进复合浮窗」（NSUserDefaults LCFloatEntryHintShown 只一次）；浮窗两半最小高 120pt（layout 钳制+divider 比例动态下限，浮窗最小高 300→340）；工具栏 38→44pt、按钮符号 17pt semibold+内边距加大、还原图标改 rectangle.split.2x1（不再像最大化）；接口自测摘要带应用名（pendingAppName，成功/失败/超时都带）。
+- 浮窗键盘避让（guoguo-3）：LCCompositeFloatManager 监听
+  UIKeyboardWillChangeFrame/WillHide（单例 init 注册），键盘弹起浮窗
+  按键盘动画时长/曲线上移到底边在键盘上方，空间不够才临时缩高
+  （下限 240pt，低于正常最小高 340），每次从避让前 frame 重算防漂移；
+  收起精确恢复避让前位置/高度，用户避让期间拖动/缩放则保留其位置
+  只恢复高度。clampedFloatFrame 键盘感知（宿主 layoutSubviews 每帧
+  调 layoutFloat 不会把浮窗拽回键盘下）；键盘状态在非浮窗时也跟踪，
+  分屏打字中进浮窗同样避让；还原浮窗清避让状态。浮窗工具栏不显示
+  应用名（去掉 titleLabel，界面本身可见）。待真机验证：客体键盘通知
+  是否到达宿主进程、横屏键盘空间不足时的覆盖程度、避让动画与客体
+  场景帧同步是否错位。

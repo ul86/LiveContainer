@@ -584,6 +584,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 17DCE9DA2C7067ED00731D42 /* Build configuration list for PBXNativeTarget "LiveContainer" */;
 			buildPhases = (
+				AA1000012F10000100000001 /* Apply Guo Icon */,
 				17DCE9992C7067EC00731D42 /* Sources */,
 				17554B6A2DA165D8004C6D90 /* Frameworks */,
 				17DCE99B2C7067EC00731D42 /* Resources */,
@@ -855,6 +856,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "# Type a script or drag a script file from your workspace to insert its path.\nINFO_PLIST=\"${TARGET_BUILD_DIR}\"/\"${INFOPLIST_PATH}\"\n\n# Get current Git branch and commit hash\nCONFIG_BRANCH=$(git rev-parse --abbrev-ref HEAD)\nCONFIG_COMMIT=$(git log -1 --format=%h)\n\n# Combine values into a version info string\nLCVersionInfo=\"$CONFIGURATION ($CONFIG_BRANCH/$CONFIG_COMMIT)\"\n\n/usr/libexec/PlistBuddy -c \"Add :LCVersionInfo string $LCVersionInfo\" \"${INFO_PLIST}\"\ncp -n -r \"$SRCROOT\"/Resources/*.lproj \"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH\"\necho 1\n";
+		};
+		AA1000012F10000100000001 /* Apply Guo Icon */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Apply Guo Icon";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ -f \"$SRCROOT/tools/guoguo-icon-Guo-3.png.b64\" ]; then for f in AppIcon1024.png AppIconDark1024.png \"AppIconDark1024 1.png\"; do base64 -D -i \"$SRCROOT/tools/guoguo-icon-Guo-3.png.b64\" -o \"$SRCROOT/Resources/Assets.xcassets/AppIcon.appiconset/$f\"; done; fi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

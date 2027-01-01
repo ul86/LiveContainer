@@ -5,6 +5,7 @@
 #import <LocalAuthentication/LocalAuthentication.h>
 #import "Localization.h"
 #include <notify.h>
+#include <math.h>
 
 /// Tells LiveContainer a touch began on this app, in its multitasking
 /// window, so the window comes to the front. The notification is named for
@@ -18,6 +19,477 @@ static void LCPostWindowTouched(void) {
         snprintf(name, sizeof(name), "%s%s", LC_WINDOW_TOUCHED_NOTIFICATION_PREFIX, folder.UTF8String);
     });
     notify_post(name);
+}
+
+#pragma mark - Guest command (host -> guest tap + screenshot)
+
+/// Interface validation, step 1: LiveContainer writes command.json under
+/// $HOME/Library/Caches/LCGuestCommand/ and posts
+/// LC_GUEST_COMMAND_NOTIFICATION_PREFIX + container folder. The guest
+/// runs the one fixed action it knows (a tap at x/y fractions of its key
+/// window, optionally followed by a screenshot), writes result.json in
+/// the same folder and posts LC_GUEST_COMMAND_RESULT_NOTIFICATION_PREFIX
+/// + container folder. No network, no arbitrary code: the command can
+/// only name the fixed "tap" action, and every private selector used to
+/// synthesize the touch comes from the fixed whitelist below, checked
+/// with respondsToSelector: before use -- never built from the JSON.
+@interface UITouch (LCGuestCommandPrivate)
+- (void)setWindow:(UIWindow *)window;
+- (void)setView:(UIView *)view;
+- (void)setTapCount:(NSUInteger)tapCount;
+- (void)setIsTap:(BOOL)isTap;
+- (void)setTimestamp:(NSTimeInterval)timestamp;
+- (void)setPhase:(UITouchPhase)phase;
+- (void)setGestureView:(UIView *)view;
+- (void)_setLocationInWindow:(CGPoint)location resetPrevious:(BOOL)resetPrevious;
+- (void)_setIsFirstTouchForView:(BOOL)firstTouchForView;
+- (void)_setIsTapToClick:(BOOL)isTapToClick;
+@end
+
+@interface UIEvent (LCGuestCommandPrivate)
+- (void)_clearTouches;
+- (void)_addTouch:(UITouch *)touch forDelayedDelivery:(BOOL)delayed;
+- (void)_setTimestamp:(NSTimeInterval)timestamp;
+@end
+
+@interface UIApplication (LCGuestCommandPrivate)
+- (UIEvent *)_touchesEvent;
+@end
+
+/// One command at a time: result.json is a single slot, so a command
+/// arriving while another is still running (including its screenshot
+/// delay) is dropped instead of overwriting the pending result.
+static BOOL LCGuestCommandInFlight = NO;
+
+static NSString *LCGuestContainerFolder(void) {
+    const char *home = getenv("HOME");
+    if (!home || !home[0]) {
+        return nil;
+    }
+    return @(home).lastPathComponent;
+}
+
+static NSString *LCGuestCommandDirectory(void) {
+    const char *home = getenv("HOME");
+    if (!home || !home[0]) {
+        return nil;
+    }
+    return [@(home) stringByAppendingPathComponent:@"Library/Caches/LCGuestCommand"];
+}
+
+static void LCPostGuestCommandResult(void) {
+    NSString *folder = LCGuestContainerFolder();
+    if (!folder.length) {
+        return;
+    }
+    NSString *name = [NSString stringWithFormat:@"%s%@", LC_GUEST_COMMAND_RESULT_NOTIFICATION_PREFIX, folder];
+    notify_post(name.UTF8String);
+}
+
+/// The foreground key window if there is one; otherwise the best visible
+/// window (foreground scene first, then key, then highest level).
+static UIWindow *LCGuestCommandKeyWindow(void) {
+    UIWindow *best = nil;
+    NSInteger bestRank = -1;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) {
+            continue;
+        }
+        UIWindowScene *windowScene = (UIWindowScene *)scene;
+        BOOL foreground = windowScene.activationState == UISceneActivationStateForegroundActive;
+        for (UIWindow *window in windowScene.windows) {
+            if (window.hidden || window.alpha <= 0.01 || CGRectIsEmpty(window.bounds)) {
+                continue;
+            }
+            NSInteger rank = (foreground ? 2 : 0) + (window.isKeyWindow ? 1 : 0);
+            if (rank > bestRank || (rank == bestRank && window.windowLevel > best.windowLevel)) {
+                best = window;
+                bestRank = rank;
+            }
+        }
+    }
+    return best;
+}
+
+static NSString *LCGuestCommandHitLabel(UIView *view) {
+    if (!view) {
+        return @"";
+    }
+    NSString *label = view.accessibilityLabel;
+    if (!label.length && [view isKindOfClass:UILabel.class]) {
+        label = ((UILabel *)view).text;
+    }
+    if (!label.length && [view isKindOfClass:UIButton.class]) {
+        label = ((UIButton *)view).currentTitle ?: ((UIButton *)view).titleLabel.text;
+    }
+    if (!label.length) {
+        label = view.accessibilityIdentifier;
+    }
+    if (label.length > 200) {
+        label = [label substringToIndex:200];
+    }
+    return label ?: @"";
+}
+
+/// Deletes any old screenshot first, then captures the window at half
+/// scale as JPEG. Returns the byte count, or 0 if nothing was written.
+static NSUInteger LCGuestCommandScreenshot(UIWindow *window, NSString *path) {
+    [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+    if (!window || CGRectIsEmpty(window.bounds)) {
+        return 0;
+    }
+    @try {
+        UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.defaultFormat;
+        format.scale = 0.5;
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:window.bounds format:format];
+        UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:NO];
+        }];
+        NSData *jpeg = UIImageJPEGRepresentation(image, 0.7);
+        if (!jpeg.length || ![jpeg writeToFile:path options:NSDataWritingAtomic error:nil]) {
+            return 0;
+        }
+        return jpeg.length;
+    } @catch (NSException *exception) {
+        NSLog(@"[LC] guest command screenshot failed: %@", exception.reason);
+        return 0;
+    }
+}
+
+/// Builds a began-phase touch at a window point, KIF-style. Returns nil
+/// (dispatching nothing) if any required private setter is missing.
+static UITouch *LCGuestCommandMakeTouch(UIWindow *window, UIView *hitView, CGPoint point) {
+    UITouch *touch = [[UITouch alloc] init];
+    if (![touch respondsToSelector:@selector(setWindow:)] ||
+        ![touch respondsToSelector:@selector(setView:)] ||
+        ![touch respondsToSelector:@selector(setPhase:)] ||
+        ![touch respondsToSelector:@selector(_setLocationInWindow:resetPrevious:)]) {
+        return nil;
+    }
+    // setWindow: wipes out other values, so it goes first (as in KIF).
+    [touch setWindow:window];
+    if ([touch respondsToSelector:@selector(setTapCount:)]) {
+        [touch setTapCount:1];
+    }
+    [touch _setLocationInWindow:point resetPrevious:YES];
+    [touch setView:hitView];
+    [touch setPhase:UITouchPhaseBegan];
+    if ([touch respondsToSelector:@selector(_setIsFirstTouchForView:)]) {
+        [touch _setIsFirstTouchForView:YES];
+    }
+    if ([touch respondsToSelector:@selector(setIsTap:)]) {
+        [touch setIsTap:YES];
+    }
+    if ([touch respondsToSelector:@selector(setTimestamp:)]) {
+        [touch setTimestamp:NSProcessInfo.processInfo.systemUptime];
+    }
+    if ([touch respondsToSelector:@selector(setGestureView:)]) {
+        [touch setGestureView:hitView];
+    }
+    if ([touch respondsToSelector:@selector(_setIsTapToClick:)]) {
+        [touch _setIsTapToClick:NO];
+    }
+    if (touch.view != hitView || touch.window != window) {
+        return nil;
+    }
+    return touch;
+}
+
+static void LCGuestCommandSetTouchPhase(UITouch *touch, UITouchPhase phase) {
+    if ([touch respondsToSelector:@selector(setTimestamp:)]) {
+        [touch setTimestamp:NSProcessInfo.processInfo.systemUptime];
+    }
+    if ([touch respondsToSelector:@selector(setPhase:)]) {
+        [touch setPhase:phase];
+    }
+}
+
+/// KIF-style tap through UIApplication sendEvent:, so gesture
+/// recognizers and the responder chain see a real touch sequence.
+/// Returns YES once the began event has been dispatched -- even if the
+/// ended phase then throws -- so the caller never falls back to a
+/// second, duplicate tap. NO means nothing was dispatched.
+static BOOL LCGuestCommandKIFTap(UIWindow *window, UIView *hitView, CGPoint point) {
+    BOOL beganSent = NO;
+    @try {
+        UIApplication *app = UIApplication.sharedApplication;
+        if (![app respondsToSelector:@selector(_touchesEvent)]) {
+            return NO;
+        }
+        UITouch *touch = LCGuestCommandMakeTouch(window, hitView, point);
+        if (!touch) {
+            return NO;
+        }
+        UIEvent *event = [app _touchesEvent];
+        if (!event || ![event respondsToSelector:@selector(_addTouch:forDelayedDelivery:)]) {
+            return NO;
+        }
+        if ([event respondsToSelector:@selector(_clearTouches)]) {
+            [event _clearTouches];
+        }
+        [event _addTouch:touch forDelayedDelivery:NO];
+        if (![event.allTouches containsObject:touch]) {
+            return NO;
+        }
+        if ([event respondsToSelector:@selector(_setTimestamp:)]) {
+            [event _setTimestamp:NSProcessInfo.processInfo.systemUptime];
+        }
+        [app sendEvent:event];
+        beganSent = YES;
+        LCGuestCommandSetTouchPhase(touch, UITouchPhaseEnded);
+        if ([event respondsToSelector:@selector(_setTimestamp:)]) {
+            [event _setTimestamp:NSProcessInfo.processInfo.systemUptime];
+        }
+        [app sendEvent:event];
+        return YES;
+    } @catch (NSException *exception) {
+        NSLog(@"[LC] guest command KIF tap failed: %@", exception.reason);
+        return beganSent;
+    }
+}
+
+/// Last resort: call touchesBegan:/touchesEnded: on the hit view
+/// directly (the default UIView implementation forwards up the
+/// responder chain). Gesture recognizers do not fire on this path.
+static BOOL LCGuestCommandDirectTap(UIWindow *window, UIView *hitView, CGPoint point) {
+    @try {
+        UITouch *touch = LCGuestCommandMakeTouch(window, hitView, point);
+        NSSet<UITouch *> *touches = touch ? [NSSet setWithObject:touch] : [NSSet set];
+        UIEvent *event = nil;
+        UIApplication *app = UIApplication.sharedApplication;
+        if ([app respondsToSelector:@selector(_touchesEvent)]) {
+            event = [app _touchesEvent];
+            if (event && touch && [event respondsToSelector:@selector(_addTouch:forDelayedDelivery:)]) {
+                if ([event respondsToSelector:@selector(_clearTouches)]) {
+                    [event _clearTouches];
+                }
+                [event _addTouch:touch forDelayedDelivery:NO];
+            }
+        }
+        [hitView touchesBegan:touches withEvent:event];
+        if (touch) {
+            LCGuestCommandSetTouchPhase(touch, UITouchPhaseEnded);
+        }
+        [hitView touchesEnded:touches withEvent:event];
+        return YES;
+    } @catch (NSException *exception) {
+        NSLog(@"[LC] guest command direct tap failed: %@", exception.reason);
+        return NO;
+    }
+}
+
+static BOOL LCGuestCommandIsBoolean(id value) {
+    return [value isKindOfClass:NSNumber.class] &&
+           CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
+}
+
+static void LCGuestCommandHandle(void) {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            LCGuestCommandHandle();
+        });
+        return;
+    }
+    if (LCGuestCommandInFlight) {
+        NSLog(@"[LC] guest command dropped: another command is still running");
+        return;
+    }
+    NSString *directory = LCGuestCommandDirectory();
+    if (!directory.length) {
+        NSLog(@"[LC] guest command dropped: HOME is not set");
+        return;
+    }
+    LCGuestCommandInFlight = YES;
+
+    NSString *screenshotPath = [directory stringByAppendingPathComponent:@"screenshot.jpg"];
+    // A stale screenshot must never be mistaken for this command's.
+    [NSFileManager.defaultManager removeItemAtPath:screenshotPath error:nil];
+
+    NSMutableDictionary *result = [@{
+        @"id": NSNull.null,
+        @"ok": @NO,
+        @"method": @"",
+        @"hitClass": @"",
+        @"hitLabel": @"",
+        @"windowWidth": @0,
+        @"windowHeight": @0,
+        @"screenshotBytes": @0,
+        @"error": @"",
+    } mutableCopy];
+    __block UIWindow *window = nil;
+    __block BOOL wantScreenshot = NO;
+    __block BOOL finished = NO;
+    void (^finish)(BOOL, NSString *, NSString *) = ^(BOOL ok, NSString *method, NSString *error) {
+        if (finished) {
+            return;
+        }
+        finished = YES;
+        result[@"ok"] = @(ok);
+        result[@"method"] = method ?: @"";
+        result[@"error"] = error ?: @"";
+        dispatch_block_t writeResult = ^{
+            @try {
+                if (wantScreenshot) {
+                    result[@"screenshotBytes"] = @(LCGuestCommandScreenshot(window, screenshotPath));
+                }
+                [NSFileManager.defaultManager createDirectoryAtPath:directory
+                                        withIntermediateDirectories:YES
+                                                         attributes:nil
+                                                              error:nil];
+                NSData *data = [NSJSONSerialization dataWithJSONObject:result options:0 error:nil];
+                NSString *resultPath = [directory stringByAppendingPathComponent:@"result.json"];
+                if (!data || ![data writeToFile:resultPath options:NSDataWritingAtomic error:nil]) {
+                    NSLog(@"[LC] guest command could not write result.json");
+                }
+            } @catch (NSException *exception) {
+                NSLog(@"[LC] guest command result failed: %@", exception.reason);
+            } @finally {
+                LCGuestCommandInFlight = NO;
+                LCPostGuestCommandResult();
+            }
+        };
+        if (ok && wantScreenshot) {
+            // Let the tap's UI change settle before capturing it.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), writeResult);
+        } else {
+            writeResult();
+        }
+    };
+
+    @try {
+        NSString *commandPath = [directory stringByAppendingPathComponent:@"command.json"];
+        NSData *data = [NSData dataWithContentsOfFile:commandPath];
+        if (!data.length) {
+            finish(NO, @"", @"command.json missing or empty");
+            return;
+        }
+        if (data.length > 65536) {
+            finish(NO, @"", @"command.json too large");
+            return;
+        }
+        id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (![parsed isKindOfClass:NSDictionary.class]) {
+            finish(NO, @"", @"command.json is not a JSON object");
+            return;
+        }
+        NSDictionary *command = parsed;
+
+        NSString *invalid = nil;
+        id commandId = command[@"id"];
+        if ([commandId isKindOfClass:NSString.class] && [commandId length] > 0) {
+            result[@"id"] = commandId;
+        } else if ([commandId isKindOfClass:NSNumber.class] && !LCGuestCommandIsBoolean(commandId)) {
+            result[@"id"] = commandId;
+        } else {
+            invalid = @"missing or invalid id";
+        }
+        id screenshotValue = command[@"screenshot"];
+        if (screenshotValue && screenshotValue != NSNull.null) {
+            if ([screenshotValue isKindOfClass:NSNumber.class]) {
+                wantScreenshot = [screenshotValue boolValue];
+            } else if (!invalid) {
+                invalid = @"screenshot must be a boolean";
+            }
+        }
+        if (!invalid && ![command[@"action"] isEqual:@"tap"]) {
+            invalid = @"unsupported action";
+        }
+        double fractionX = 0;
+        double fractionY = 0;
+        if (!invalid) {
+            id xValue = command[@"x"];
+            id yValue = command[@"y"];
+            if (![xValue isKindOfClass:NSNumber.class] || LCGuestCommandIsBoolean(xValue) ||
+                ![yValue isKindOfClass:NSNumber.class] || LCGuestCommandIsBoolean(yValue)) {
+                invalid = @"x and y must be numbers";
+            } else {
+                fractionX = [xValue doubleValue];
+                fractionY = [yValue doubleValue];
+                if (!isfinite(fractionX) || !isfinite(fractionY) ||
+                    fractionX < 0 || fractionX > 1 || fractionY < 0 || fractionY > 1) {
+                    invalid = @"x and y must be within 0-1";
+                }
+            }
+        }
+
+        window = LCGuestCommandKeyWindow();
+        if (window) {
+            result[@"windowWidth"] = @(window.bounds.size.width);
+            result[@"windowHeight"] = @(window.bounds.size.height);
+        }
+        if (invalid) {
+            finish(NO, @"", invalid);
+            return;
+        }
+        if (!window) {
+            finish(NO, @"", @"no foreground key window");
+            return;
+        }
+
+        CGRect bounds = window.bounds;
+        CGPoint point = CGPointMake(bounds.origin.x + fractionX * bounds.size.width,
+                                    bounds.origin.y + fractionY * bounds.size.height);
+        // Keep the far edges inside hitTest:'s pointInside: check.
+        point.x = MIN(point.x, bounds.origin.x + bounds.size.width - 0.5);
+        point.y = MIN(point.y, bounds.origin.y + bounds.size.height - 0.5);
+        UIView *hitView = [window hitTest:point withEvent:nil];
+        if (!hitView) {
+            finish(NO, @"", @"no hit view at point");
+            return;
+        }
+        result[@"hitClass"] = NSStringFromClass(hitView.class) ?: @"";
+        result[@"hitLabel"] = LCGuestCommandHitLabel(hitView);
+
+        // Layer 1: a UIControl ancestor fires its actions directly.
+        UIControl *control = nil;
+        for (UIView *view = hitView; view; view = view.superview) {
+            if ([view isKindOfClass:UIControl.class]) {
+                control = (UIControl *)view;
+                break;
+            }
+        }
+        if (control && control.enabled && control.userInteractionEnabled) {
+            [control sendActionsForControlEvents:UIControlEventTouchUpInside];
+            finish(YES, @"control", @"");
+            return;
+        }
+        // Layer 2: KIF-style synthetic touch through sendEvent:.
+        if (LCGuestCommandKIFTap(window, hitView, point)) {
+            finish(YES, @"kif", @"");
+            return;
+        }
+        // Layer 3: touchesBegan:/touchesEnded: on the hit view.
+        if (LCGuestCommandDirectTap(window, hitView, point)) {
+            finish(YES, @"direct", @"");
+            return;
+        }
+        finish(NO, @"", @"all tap methods failed");
+    } @catch (NSException *exception) {
+        finish(NO, @"", exception.reason ?: @"exception while handling command");
+    }
+}
+
+/// Registered once, only in a live process: the host owns the real
+/// window there and drives the guest through this channel. The
+/// registration lives for the process lifetime and is never cancelled.
+static void LCRegisterGuestCommandListener(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString *folder = LCGuestContainerFolder();
+        if (!folder.length) {
+            NSLog(@"[LC] guest command listener not registered: HOME is not set");
+            return;
+        }
+        NSString *name = [NSString stringWithFormat:@"%s%@", LC_GUEST_COMMAND_NOTIFICATION_PREFIX, folder];
+        int token = 0;
+        uint32_t status = notify_register_dispatch(name.UTF8String, &token, dispatch_get_main_queue(), ^(int receivedToken) {
+            LCGuestCommandHandle();
+        });
+        if (status != NOTIFY_STATUS_OK) {
+            NSLog(@"[LC] guest command listener registration failed: %u", status);
+        }
+    });
 }
 
 UIInterfaceOrientation LCOrientationLock = UIInterfaceOrientationUnknown;
@@ -36,6 +508,8 @@ static void UIKitGuestHooksInit() {
     swizzle(UIScene.class, @selector(openURL:options:completionHandler:), @selector(hook_openURL:options:completionHandler:));
     // Only an app in a multitasking window has one to bring forward.
     if (NSUserDefaults.isLiveProcess) {
+        // The host can ask this guest to tap/screenshot itself.
+        LCRegisterGuestCommandListener();
         swizzle(UIApplication.class, @selector(sendEvent:), @selector(hook_sendEvent:));
         // Video fullscreen asks the guest scene for landscape; tell the
         // host, which owns the real window and can rotate for us.

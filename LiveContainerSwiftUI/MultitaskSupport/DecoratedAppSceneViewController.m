@@ -6,6 +6,7 @@
 #import "PiPManager.h"
 #import "VirtualWindowsHostView.h"
 #import "LCWindowSnapManager.h"
+#import "LCCompositeFloatManager.h"
 #import "../../LiveContainer/Localization.h"
 #import "utils.h"
 #include <notify.h>
@@ -492,6 +493,7 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
 /// The window's frame as the drag that resizes it began.
 @property(nonatomic) CGRect frameAtResizeStart;
 @property(nonatomic, readwrite) BOOL isStashed;
+@property(nonatomic, readwrite) BOOL isCompositeFloat;
 /// Whether a tucked-away window is tucked into the left side, rather than
 /// the right.
 @property(nonatomic) BOOL stashesLeft;
@@ -780,6 +782,11 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
 
 - (void)minimizeWindow {
     if (self.view.hidden) return;
+    // Minimizing from the float restores the split first, so the pair
+    // is remembered as usual and no empty float chrome is left behind.
+    if (self.isCompositeFloat) {
+        [LCCompositeFloatManager.shared restoreFloatAnimated:NO];
+    }
     // A picture of the window goes into the dock in its place, and the
     // window itself hides at once, untouched: nothing that moves or resizes
     // the window meanwhile can throw the animation off, and the app isn't
@@ -932,6 +939,10 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
     // On iPhone it goes into the split screen's first half, to wait for an
     // app beside it, or out of the split screen to fill the screen.
     if (LCWindowSnapManager.usesPhoneLayout) {
+        if (self.isCompositeFloat) {
+            [LCCompositeFloatManager.shared restoreFloatAnimated:YES];
+            return;
+        }
         if (self.isPhoneSplit) {
             [LCWindowSnapManager.shared makeFullScreenFromPhoneSplit:self];
         } else {
@@ -1001,6 +1012,9 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
     BOOL isManual = _isAppTerminationRequested;
     if(isManual || skipTerminationScreen) {
         
+        if (self.isCompositeFloat) {
+            [LCCompositeFloatManager.shared restoreFloatAnimated:NO];
+        }
         MultitaskDockManager *dock = [MultitaskDockManager shared];
         [dock removeRunningApp:self.dataUUID];
         [LCWindowSnapManager.shared releaseWindow:self];
@@ -1146,6 +1160,9 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
     NSString *landscapeName = [NSString stringWithFormat:@"%s%@.landscape", LC_GUEST_ORIENTATION_NOTIFICATION_PREFIX, self.dataUUID];
     notify_register_dispatch(landscapeName.UTF8String, &token, dispatch_get_main_queue(), ^(int receivedToken) {
         if (@available(iOS 16.0, *)) {
+            if (weakSelf.isCompositeFloat) {
+                [LCCompositeFloatManager.shared restoreFloatAnimated:NO];
+            }
             [LCWindowSnapManager.shared guestDidRequestLandscapeFullscreen:weakSelf];
         }
     });
@@ -1170,7 +1187,7 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
 }
 
 - (void)moveWindow:(UIPanGestureRecognizer*)sender {
-    if(_isMaximized || LCWindowSnapManager.usesPhoneLayout) return;
+    if(_isMaximized || self.isCompositeFloat || LCWindowSnapManager.usesPhoneLayout) return;
     UIView *hostView = self.view.superview;
     if (!hostView) return;
     LCWindowSnapManager *snapManager = LCWindowSnapManager.shared;
@@ -1680,11 +1697,13 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
 }
 
 - (void)revealWindowControls {
+    if (self.isCompositeFloat) return;
     if (!self.isMaximized && !self.isPhoneSplit) return;
     [self revealFloatingControlsFor:4.0];
 }
 
 - (BOOL)revealWindowControlsForStatusBarTap:(UIAction *)action {
+    if (self.isCompositeFloat) return NO;
     if (!self.isMaximized && !self.isPhoneSplit) return NO;
     // UIStatusBarTapAction says where along the bar the tap was; a tap on
     // the leading half, the clock's, shows the controls, and one on the
@@ -1708,8 +1727,8 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
 - (void)applyWindowStyleMaximized:(BOOL)maximized {
     // A half of an iPhone's split screen goes edge to edge, over black, with
     // its corners rounded toward the divider, and no shadow or outline.
-    BOOL phoneSplit = !maximized && self.isPhoneSplit;
-    CGFloat radius = maximized ? LCMaximizedWindowCornerRadius : (phoneSplit ? LCPhoneSplitCornerRadius : LCWindowCornerRadius);
+    BOOL phoneSplit = !maximized && self.isPhoneSplit && !self.isCompositeFloat;
+    CGFloat radius = maximized ? LCMaximizedWindowCornerRadius : (self.isCompositeFloat ? 18.0 : (phoneSplit ? LCPhoneSplitCornerRadius : LCWindowCornerRadius));
     self.view.layer.cornerRadius = radius;
     self.view.layer.shadowOpacity = (maximized || phoneSplit) ? 0 : LCWindowShadowOpacity;
     self.borderView.layer.cornerRadius = radius;
@@ -1733,7 +1752,9 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
     CACornerMask barCorners = bottomWindowBar ? bottom : top;
     CACornerMask appCorners = self.navigationBar.hidden ? (top | bottom) : (bottomWindowBar ? top : bottom);
     CACornerMask windowCorners = top | bottom;
-    if (self.isPhoneSplit) {
+    if (self.isCompositeFloat) {
+        appCorners = windowCorners = top | bottom;
+    } else if (self.isPhoneSplit) {
         appCorners = windowCorners = [self phoneSplitInnerCorners];
     }
     for (UIView *view in @[self.navigationBar, self.appSceneVC.view]) {
@@ -1843,6 +1864,50 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
     [self updateMaximizeControl];
 }
 
+#pragma mark - Composite float
+
+- (void)didEnterCompositeFloatFrame:(CGRect)frame {
+    self.isCompositeFloat = YES;
+    self.view.alpha = 1;
+    self.view.hidden = NO;
+    self.resizeHandle.alpha = 0;
+    [self.capsule setExpanded:NO animated:NO];
+    self.capsule.hidden = YES;
+    self.appSceneVC.contentView.autoresizingMask = UIViewAutoresizingNone;
+    [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.86 initialSpringVelocity:0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{
+        self.view.frame = frame;
+        [self applyWindowStyleMaximized:NO];
+        [self.view layoutIfNeeded];
+    } completion:nil];
+    [self syncGuestFrameForCompositeFloat];
+    [self updateMaximizeControl];
+}
+
+- (void)didLeaveCompositeFloatFrame:(CGRect)frame animated:(BOOL)animated {
+    self.isCompositeFloat = NO;
+    self.view.alpha = 1;
+    self.appSceneVC.contentView.autoresizingMask = UIViewAutoresizingNone;
+    void (^changes)(void) = ^{
+        self.view.frame = frame;
+        [self applyWindowStyleMaximized:NO];
+        [self.view layoutIfNeeded];
+    };
+    if (animated) {
+        [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.86 initialSpringVelocity:0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:changes completion:nil];
+    } else {
+        [UIView performWithoutAnimation:changes];
+    }
+    [self syncGuestFrameForCompositeFloat];
+    [self updateMaximizeControl];
+}
+
+- (void)syncGuestFrameForCompositeFloat {
+    __weak typeof(self) weakSelf = self;
+    [self.appSceneVC updateFrameWithSettingsBlock:^(UIMutableApplicationSceneSettings *settings) {
+        [weakSelf applyWindowedInsetsToSettings:settings];
+    }];
+}
+
 /// The close, minimize and maximize dots, in a row for the title bar.
 - (UIView *)windowControlsView {
     UIButton *close = [self windowControlWithColor:UIColor.systemRedColor symbol:@"xmark" action:@selector(closeWindow)];
@@ -1934,7 +1999,10 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
         UIAction *exitSplit = [UIAction actionWithTitle:@"lc.multitask.exitSplit".loc image:[UIImage systemImageNamed:@"rectangle.split.1x2"] identifier:nil handler:^(UIAction * _Nonnull action) {
             [weakSelf maximizeWindow];
         }];
-        return [UIMenu menuWithTitle:title children:[@[exitSplit] arrayByAddingObjectsFromArray:self.windowMenuItems]];
+        UIAction *floatToggle = [UIAction actionWithTitle:self.isCompositeFloat ? @"还原分屏" : @"复合浮窗" image:[UIImage systemImageNamed:@"pip"] identifier:nil handler:^(UIAction * _Nonnull action) {
+            [LCCompositeFloatManager.shared toggleFloatForWindow:weakSelf];
+        }];
+        return [UIMenu menuWithTitle:title children:[@[floatToggle, exitSplit] arrayByAddingObjectsFromArray:self.windowMenuItems]];
     }
     return [UIMenu menuWithTitle:title children:self.windowMenuItems];
 }
@@ -2034,6 +2102,10 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
         return;
     }
 
+    // In the composite float the float manager owns the frame.
+    if (self.isCompositeFloat) {
+        return;
+    }
     // A snapped window keeps to its half, and a tucked-away one to its side.
     CGRect placed = CGRectNull;
     if (self.snapSlot != LCWindowSnapSlotNone) {

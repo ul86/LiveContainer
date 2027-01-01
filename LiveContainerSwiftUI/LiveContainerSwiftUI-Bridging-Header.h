@@ -16,6 +16,8 @@
 #include "MultitaskSupport/LCStatusBarManager.h"
 #include "MultitaskSupport/PiPManager.h"
 #include "MultitaskSupport/VirtualWindowsHostView.h"
+#include "MultitaskSupport/LCCompositeFloatManager.h"
+#include "MultitaskSupport/LCGuestCommandTester.h"
 #include "../LiveContainer/FoundationPrivate.h"
 
 #endif /* LiveContainerSwiftUI_Bridging_Header_h_h */

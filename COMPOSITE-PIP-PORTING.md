@@ -132,3 +132,4 @@ additive and independent of the split internals beyond `_first`/`_second`.
   (417-app) source, leaving a blank page until scrolling up. Fix in
   LCAltStoreSourcesView: keep expanded state across appearances and
   scroll back to a top anchor when the sources tab is reselected.
+- guoguo-1 build retrigger round 30 (queue timeout).

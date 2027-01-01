@@ -547,7 +547,6 @@ struct LCSourcesView: View {
                     }
                     // guoguo-2: keep scroll position on return; expanded state already kept.
                     }
-                    }
                 }
             }
             .navigationTitle("lc.tabView.sources".loc)

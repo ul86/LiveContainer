@@ -137,3 +137,4 @@ additive and independent of the split internals beyond `_first`/`_second`.
   host retries rotation after minimizing other half; PiP return forces
   delayed guest frame sync (double-width overflow); sources tab keeps
   scroll position on return instead of scrolling to top.
+- guoguo-2 build retrigger round 31 (queue timeout).

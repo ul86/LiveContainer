@@ -138,3 +138,4 @@ additive and independent of the split internals beyond `_first`/`_second`.
   delayed guest frame sync (double-width overflow); sources tab keeps
   scroll position on return instead of scrolling to top.
 - guoguo-2 build retrigger round 31 (queue timeout).
+- guoguo-2 build retrigger round 32 (queue timeout).

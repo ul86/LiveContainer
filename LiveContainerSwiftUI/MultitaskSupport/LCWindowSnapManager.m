@@ -6,6 +6,7 @@
 #import "LCWindowSnapManager.h"
 #import "LCSplitDividerView.h"
 #import "DecoratedAppSceneViewController.h"
+#import "LCCompositeFloatManager.h"
 #import "UIKitPrivate.h" // UIView._viewDelegate, used below
 
 /// Space between a snapped window and the screen's edges, so its rounded
@@ -123,6 +124,22 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
         // outright; put them back under the returning halves.
         UIView *hostView = _first.view.superview ?: _second.view.superview;
         if (hostView && (!_phoneBackdrop.superview || !_divider.superview)) {
+            [self updatePhoneSplitInView:hostView];
+        }
+    }
+}
+
+- (void)setCompositeFloatActive:(BOOL)compositeFloatActive {
+    if (_compositeFloatActive == compositeFloatActive) return;
+    _compositeFloatActive = compositeFloatActive;
+    if (compositeFloatActive) {
+        _phoneBackdrop.hidden = YES;
+        _divider.hidden = YES;
+    } else {
+        _phoneBackdrop.hidden = self.compositePiPActive;
+        _divider.hidden = self.compositePiPActive;
+        UIView *hostView = _first.view.superview ?: _second.view.superview;
+        if (hostView && LCWindowSnapManager.usesPhoneLayout) {
             [self updatePhoneSplitInView:hostView];
         }
     }
@@ -394,6 +411,7 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 
 /// Puts the snapped windows and the divider where the split says.
 - (void)layoutSnappedWindowsInView:(UIView *)hostView animated:(BOOL)animated {
+    if (self.compositeFloatActive) return;
     DecoratedAppSceneViewController *first = _first;
     DecoratedAppSceneViewController *second = _second;
     LCSplitDividerView *divider = _divider;
@@ -438,6 +456,10 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 /// Shows the divider between the two snapped windows, or hides it when
 /// there aren't two showing.
 - (void)updateDividerInView:(UIView *)hostView {
+    if (self.compositeFloatActive) {
+        _divider.hidden = YES;
+        return;
+    }
     if (![self showsBothHalvesInView:hostView]) {
         LCSplitDividerView *divider = _divider;
         if (divider.superview) {
@@ -487,7 +509,7 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 - (void)windowVisibilityDidChange {
     // Composite PiP hides both halves at once; the split screen stays
     // intact underneath for when PiP stops.
-    if (self.compositePiPActive || _restoringRememberedPhoneSplit) return;
+    if (self.compositePiPActive || self.compositeFloatActive || _restoringRememberedPhoneSplit) return;
     // On iPhone an app of the split screen going into the dock leaves it,
     // and fills the screen when it comes back. The other app fills the
     // screen now.
@@ -544,7 +566,7 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     // let an unrelated window opening within the lifetime steal the half.
     BOOL isFresh = _pendingDate && -_pendingDate.timeIntervalSinceNow < LCPhoneSplitRequestLifetime;
     [self cancelPhoneSplitRequest];
-    if (!LCWindowSnapManager.usesPhoneLayout || !window.view.superview) {
+    if (!LCWindowSnapManager.usesPhoneLayout || !window.view.superview || self.compositeFloatActive) {
         return NO;
     }
     // The second half goes beside an app in the first.
@@ -639,7 +661,7 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 
 - (BOOL)prepareToAddPhoneSplitAppInView:(UIView *)hostView {
     NSLog(@"[LCPhoneSplit] prepareToAdd, usesPhoneLayout %d", LCWindowSnapManager.usesPhoneLayout);
-    if (!LCWindowSnapManager.usesPhoneLayout || !hostView) {
+    if (!LCWindowSnapManager.usesPhoneLayout || !hostView || self.compositeFloatActive) {
         return NO;
     }
     // A split screen, or one waiting for its second app, takes the new app
@@ -665,7 +687,7 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 }
 
 - (BOOL)bringWindowIntoPhoneSplit:(DecoratedAppSceneViewController *)window {
-    if (!LCWindowSnapManager.usesPhoneLayout || !window.view.superview) {
+    if (!LCWindowSnapManager.usesPhoneLayout || !window.view.superview || self.compositeFloatActive) {
         return NO;
     }
     // Only while a split screen shows (or waits for its second app), and
@@ -918,6 +940,12 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     [first didMoveToSnapSlot:LCWindowSnapSlotSecond];
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
     [self layoutSnappedWindowsInView:hostView animated:YES];
+}
+
+- (void)splitDividerDidLongPress:(LCSplitDividerView *)divider {
+    if (_first && _second && !self.compositeFloatActive) {
+        [LCCompositeFloatManager.shared toggleFloatForWindow:_first];
+    }
 }
 
 - (void)splitDivider:(LCSplitDividerView *)divider adjustGrowingFirst:(BOOL)growsFirst {

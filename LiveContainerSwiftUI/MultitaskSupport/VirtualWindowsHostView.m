@@ -7,6 +7,7 @@
 #import "DecoratedAppSceneViewController.h"
 #import "VirtualWindowsHostView.h"
 #import "LCWindowSnapManager.h"
+#import "LCCompositeFloatManager.h"
 
 NSNotificationName const LCVirtualWindowsTouchedOutsideNotification = @"LCVirtualWindowsTouchedOutsideNotification";
 
@@ -33,6 +34,7 @@ NSNotificationName const LCVirtualWindowsTouchedOutsideNotification = @"LCVirtua
     }
     _laidOutSize = self.bounds.size;
     [LCWindowSnapManager.shared layoutInView:self];
+    [LCCompositeFloatManager.shared layoutFloatInView:self];
     for (UIView *view in self.subviews) {
         DecoratedAppSceneViewController *window = (id)view._viewDelegate;
         if ([window isKindOfClass:DecoratedAppSceneViewController.class] && window.isStashed) {
@@ -54,12 +56,30 @@ NSNotificationName const LCVirtualWindowsTouchedOutsideNotification = @"LCVirtua
 - (void)raiseSubview:(UIView *)view {
     [super bringSubviewToFront:view];
     [LCWindowSnapManager.shared keepDividerOnTopInView:self];
+    // The composite float stays above a third app brought forward
+    // under it; raising one of its own guests is already handled.
+    if (LCCompositeFloatManager.shared.isFloating
+        && ![LCCompositeFloatManager.shared isFloatChromeView:view]) {
+        DecoratedAppSceneViewController *window = (id)view._viewDelegate;
+        if (![window isKindOfClass:DecoratedAppSceneViewController.class]
+            || ![LCCompositeFloatManager.shared isWindowFloating:window]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [LCCompositeFloatManager.shared raiseFloat];
+            });
+        }
+    }
 }
 
 /// A window that opens goes under the divider between snapped windows.
 - (void)didAddSubview:(UIView *)subview {
     [super didAddSubview:subview];
     [LCWindowSnapManager.shared keepDividerOnTopInView:self];
+    if (LCCompositeFloatManager.shared.isFloating
+        && ![LCCompositeFloatManager.shared isFloatChromeView:subview]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [LCCompositeFloatManager.shared raiseFloat];
+        });
+    }
 }
 
 - (BOOL)handleStatusBarTapAction:(UIAction *)action {

@@ -15,6 +15,7 @@
 #include "AppSceneViewController.h"
 #include "DecoratedAppSceneViewController.h"
 #include "LCWindowSnapManager.h"
+#include "LCCompositeFloatManager.h"
 #include "../../LiveContainer/utils.h"
 
 API_AVAILABLE(ios(16.0))
@@ -90,6 +91,11 @@ static PiPManager* sharedInstance = nil;
 }
 
 - (void)startPiPWithVC:(AppSceneViewController*)vc {
+    // System PiP composes from the split halves; restore the float
+    // first so the canvas gets them at their split positions.
+    if (LCCompositeFloatManager.shared.isFloating) {
+        [LCCompositeFloatManager.shared restoreFloatAnimated:NO];
+    }
     // PiP needs the playback audio session, and activating it stops other apps' audio,
     // so it is set up when PiP first starts rather than when PiPManager.shared is first used
     if(!self.audioSessionActivated) {

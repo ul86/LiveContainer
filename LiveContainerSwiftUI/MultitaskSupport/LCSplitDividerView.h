@@ -21,6 +21,8 @@
 - (void)splitDividerDidBeginMoving:(LCSplitDividerView *)divider;
 /// A double tap, or VoiceOver's action, asked to swap the windows.
 - (void)splitDividerDidDoubleTap:(LCSplitDividerView *)divider;
+/// A long press asked for the in-LC composite float.
+- (void)splitDividerDidLongPress:(LCSplitDividerView *)divider;
 @end
 
 /// The divider between two snapped windows: a pill in the gap between them

@@ -41,6 +41,10 @@ static const CGFloat LCDividerPillSlopAcross = 12.0;
     doubleTap.numberOfTapsRequired = 2;
     [self addGestureRecognizer:doubleTap];
 
+    UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(dividerLongPressed:)];
+    longPress.minimumPressDuration = 0.45;
+    [self addGestureRecognizer:longPress];
+
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = @"Split";
     self.accessibilityTraits = UIAccessibilityTraitAdjustable;
@@ -52,6 +56,13 @@ static const CGFloat LCDividerPillSlopAcross = 12.0;
         }],
     ];
     return self;
+}
+
+- (void)dividerLongPressed:(UILongPressGestureRecognizer *)press {
+    if (press.state == UIGestureRecognizerStateBegan
+        && [self.delegate respondsToSelector:@selector(splitDividerDidLongPress:)]) {
+        [self.delegate splitDividerDidLongPress:self];
+    }
 }
 
 - (void)dividerDoubleTapped {

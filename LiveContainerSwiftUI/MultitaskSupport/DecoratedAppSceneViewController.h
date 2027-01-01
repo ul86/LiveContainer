@@ -20,6 +20,10 @@ API_AVAILABLE(ios(16.0))
 /// Whether the window is tucked into the side of the screen, as macOS tucks
 /// away Picture in Picture, with a tab at the edge that brings it back.
 @property(nonatomic, readonly) BOOL isStashed;
+/// Whether the window is one half of the in-LC composite float
+/// (LCCompositeFloatManager). Its snap slot is kept underneath, so
+/// leaving the float restores the split as it was.
+@property(nonatomic, readonly) BOOL isCompositeFloat;
 - (instancetype)initWindowName:(NSString*)windowName bundleId:(NSString*)bundleId dataUUID:(NSString*)dataUUID rootVC:(UIViewController*)rootVC;
 /// Closes the window, ending its app, as its red dot does.
 - (void)closeWindow;
@@ -51,6 +55,14 @@ API_AVAILABLE(ios(16.0))
 /// Called by LCWindowSnapManager on iPhone: the window fills the screen
 /// again, out of the split screen.
 - (void)didLeavePhoneSplitAnimated:(BOOL)animated;
+/// Called by LCCompositeFloatManager: the window shrinks into the float
+/// at `frame`, still live and touchable.
+- (void)didEnterCompositeFloatFrame:(CGRect)frame;
+/// Called by LCCompositeFloatManager: back to its split half at `frame`.
+- (void)didLeaveCompositeFloatFrame:(CGRect)frame animated:(BOOL)animated;
+/// Re-syncs the guest scene frame/insets after the float moves or
+/// resizes this window without a layout pass of its own.
+- (void)syncGuestFrameForCompositeFloat;
 /// Brings a tucked-away window back onto the screen, against the side it
 /// was tucked into.
 - (void)unstashAnimated:(BOOL)animated;

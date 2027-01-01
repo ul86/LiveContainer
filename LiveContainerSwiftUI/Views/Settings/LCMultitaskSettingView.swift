@@ -23,6 +23,9 @@ struct LCMultitaskSettingView: View {
     // Standard defaults on purpose: the guest reads lcUserDefaults,
     // which is the host process's standard defaults.
     @AppStorage("LCShowHomeButtonInApps") var showHomeButtonInApps = false
+    @State private var guestSelfTestSummary: String?
+    @State private var guestSelfTestScreenshot: UIImage?
+    @State private var guestSelfTestRunning = false
     
     var body: some View {
         List {
@@ -78,6 +81,36 @@ struct LCMultitaskSettingView: View {
                 }
             }
             
+            Section {
+                Button {
+                    guestSelfTestRunning = true
+                    guestSelfTestSummary = "已发给前台客体，等它自己点中心并截图回传…"
+                    LCGuestCommandTester.shared.runSelfTest { summary, screenshot in
+                        guestSelfTestRunning = false
+                        guestSelfTestSummary = summary
+                        guestSelfTestScreenshot = screenshot
+                    }
+                } label: {
+                    Text("接口验证：客体自点+截图")
+                }
+                .disabled(guestSelfTestRunning)
+                if let guestSelfTestSummary {
+                    Text(guestSelfTestSummary)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+                if let guestSelfTestScreenshot {
+                    Image(uiImage: guestSelfTestScreenshot)
+                        .resizable()
+                        .scaledToFit()
+                        .cornerRadius(12)
+                }
+            } header: {
+                Text("复合浮窗接口（第1步）")
+            } footer: {
+                Text("先在多任务里打开一个应用再点。分屏长按分隔条进复合浮窗，浮窗里两个应用都能直接点。")
+            }
+
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {

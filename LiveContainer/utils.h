@@ -15,6 +15,15 @@
 /// ".landscape" / ".portrait". The request only reaches the guest scene,
 /// so LiveContainer hears it this way and can rotate for the guest.
 #define LC_GUEST_ORIENTATION_NOTIFICATION_PREFIX "com.kdt.livecontainer.guestOrientation."
+/// The Darwin notification LiveContainer posts to ask the app in a
+/// multitasking window to run one guest command, followed by the folder
+/// name of its container (the last part of the app's HOME). The command
+/// itself is command.json under $HOME/Library/Caches/LCGuestCommand/.
+#define LC_GUEST_COMMAND_NOTIFICATION_PREFIX "com.kdt.livecontainer.guestCommand."
+/// The Darwin notification the app posts back when a guest command is
+/// done, followed by the folder name of its container. The outcome is
+/// result.json (and screenshot.jpg, if asked for) in the same folder.
+#define LC_GUEST_COMMAND_RESULT_NOTIFICATION_PREFIX "com.kdt.livecontainer.guestCommandResult."
 
 const char **_CFGetProgname(void);
 const char **_CFGetProcessPath(void);

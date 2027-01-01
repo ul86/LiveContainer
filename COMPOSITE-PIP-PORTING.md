@@ -139,3 +139,38 @@ additive and independent of the split internals beyond `_first`/`_second`.
   scroll position on return instead of scrolling to top.
 - guoguo-2 build retrigger round 31 (queue timeout).
 - guoguo-2 build retrigger round 32 (queue timeout).
+- guoguo-3 (2027-01-02): merged source disappeared after reinstall —
+  source URLs were in UserDefaults.standard (lost with a fresh
+  container) while apps live in the App Group. Now persisted to
+  LCUtils.appGroupUserDefault (standard kept as legacy fallback/write),
+  Guo's merged source auto-seeded back if missing unless deliberately
+  removed (LCGuoguoMergedSourceRemoved), and refreshSource always
+  assigns the decoded source (cache-equal early return left it nil).
+- guoguo-3 icon: LinaBell avatar in LC frame, pink Guo-3 label at
+  bottom; regenerate per build with tools/guoguo-icon.py Guo-N
+  (base tools/guoguo-icon-base.png), bump with LCGuoguoVersion.
+- guoguo-3 composite float + guest command step 1 (2027-01-02):
+  LCCompositeFloatManager (new, MultitaskSupport) shrinks both split
+  guests into one draggable/resizable float over other LC windows;
+  guests are not reparented, only frames shrink, chrome hit-tests
+  toolbar/divider/resize-corner only so taps/scrolls/typing reach the
+  live guests. Main 62% / secondary 38% stacked, divider drag adjusts
+  ratio, double-tap divider or toolbar button swaps main/secondary,
+  toolbar drag edge-snaps, pinch/corner resizes. Entry: long-press
+  split divider or window menu 复合浮窗; restore returns both halves
+  (snap slots never change). Snap manager compositeFloatActive guards
+  layout/visibility/divider/claim/prepare/bring-into-split; host view
+  keeps float above third apps and relayouts on rotation; minimize,
+  maximize, guest fullscreen, PiP start and guest exit restore the
+  float first. Icon standard: LinaBell avatar full-bleed, Guo-N label
+  top-right (tools/guoguo-icon.py Guo-N).
+  Guest command step 1 (no networking): LCGuestCommandTester (host,
+  Settings > 多任务 test button) writes command.json into the
+  frontmost guest container Library/Caches/LCGuestCommand and posts
+  Darwin LC_GUEST_COMMAND_NOTIFICATION_PREFIX+dataUUID; TweakLoader
+  guest hook taps itself at the percentage point (layered synthetic
+  touch, method reported), screenshots itself, writes result.json +
+  screenshot.jpg and posts the result notification. Only tap +
+  screenshot; relay/pairing is step 2. Needs device verification:
+  float touch/keyboard, third-app-under-float, synthetic tap method
+  on iOS 27.2.1, screenshot of remote scene content.

@@ -299,6 +299,18 @@ static PiPManager* sharedInstance = nil;
         [(DecoratedAppSceneViewController *)guest.delegate updateVerticalConstraints];
     }
     LCWindowSnapManager.shared.compositePiPActive = NO;
+    // guoguo-2: guest bounds during willStop can still be the pre-PiP
+    // full size, leaving one half double-width/overflowing after return
+    // (2027-01-02 recording). Force a frame sync once layout settles.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        for (AppSceneViewController *guest in guests) {
+            if (guest.contentView) {
+                guest.contentView.frame = guest.view.bounds;
+                guest.contentView.autoresizingMask = UIViewAutoresizingNone;
+            }
+            [guest updateFrameWithSettingsBlock:nil];
+        }
+    });
     // Both halves are back; visibility changes mean the usual thing
     // again. Sync once so the divider catches up on anything the
     // composite suppression skipped while PiP was up.

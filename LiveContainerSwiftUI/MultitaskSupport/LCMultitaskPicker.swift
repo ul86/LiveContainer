@@ -179,7 +179,7 @@ struct LCMultitaskSplitPickerPanel: View {
     /// a split left waiting after its second app went away keeps the
     /// share it had.
     static func secondHalf(of size: CGSize, ratio: CGFloat) -> CGRect {
-        let gap = 10.0
+        let gap: CGFloat = 10
         if size.height >= size.width {
             let start = (size.height * ratio).rounded() + gap / 2
             return CGRect(x: 0, y: start, width: size.width, height: size.height - start)
@@ -188,10 +188,26 @@ struct LCMultitaskSplitPickerPanel: View {
         return CGRect(x: start, y: 0, width: size.width - start, height: size.height)
     }
 
-    private static func panelShape(stacksVertically: Bool) -> UnevenRoundedRectangle {
-        let radius = LCPhoneSplitCornerRadius
-        return stacksVertically
-            ? UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
-            : UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous)
+    private static func panelShape(stacksVertically: Bool) -> LCMultitaskPanelShape {
+        LCMultitaskPanelShape(stacksVertically: stacksVertically, radius: LCPhoneSplitCornerRadius)
+    }
+}
+
+/// Panel corners rounded only toward the divider. UnevenRoundedRectangle
+/// needs a newer iOS than this panel's iOS 16 floor, so the same shape is
+/// drawn with UIBezierPath, available since long before.
+struct LCMultitaskPanelShape: Shape {
+    let stacksVertically: Bool
+    let radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let corners: UIRectCorner = stacksVertically
+            ? [.topLeft, .topRight]
+            : [.topLeft, .bottomLeft]
+        return Path(UIBezierPath(
+            roundedRect: rect,
+            byRoundingCorners: corners,
+            cornerRadii: CGSize(width: radius, height: radius)
+        ).cgPath)
     }
 }

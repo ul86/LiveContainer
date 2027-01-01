@@ -436,7 +436,17 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     }
 }
 
+- (DecoratedAppSceneViewController *)splitPartnerForWindow:(DecoratedAppSceneViewController *)window {
+    if (!_first || !_second) return nil;
+    if (window == _first) return _second;
+    if (window == _second) return _first;
+    return nil;
+}
+
 - (void)windowVisibilityDidChange {
+    // Composite PiP hides both halves at once; the split screen stays
+    // intact underneath for when PiP stops.
+    if (self.compositePiPActive) return;
     // On iPhone an app of the split screen going into the dock leaves it,
     // and fills the screen when it comes back. The other app fills the
     // screen now.

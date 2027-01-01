@@ -69,6 +69,15 @@ API_AVAILABLE(ios(16.0))
 /// minimized or comes back.
 - (void)windowVisibilityDidChange;
 
+/// The other window sharing the split screen with `window`, or nil when
+/// `window` isn't in a two-app split. Used by composite PiP, which shows
+/// both halves in one picture-in-picture window.
+- (DecoratedAppSceneViewController * _Nullable)splitPartnerForWindow:(DecoratedAppSceneViewController *)window;
+
+/// While composite PiP hides both split windows, visibility changes must
+/// not dissolve the split screen they will return to.
+@property(nonatomic) BOOL compositePiPActive;
+
 /// Keeps the divider above the windows after one comes to the front.
 - (void)keepDividerOnTopInView:(UIView *)hostView;
 

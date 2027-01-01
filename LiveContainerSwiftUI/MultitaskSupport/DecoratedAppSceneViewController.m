@@ -504,6 +504,8 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
 /// The registration for the notification the app posts as it's touched.
 @property(nonatomic) int touchNotifyToken;
 @property(nonatomic) BOOL isListeningForAppTouches;
+@property(nonatomic) int guestLandscapeNotifyToken;
+@property(nonatomic) int guestPortraitNotifyToken;
 /// The picture of the window on its way into the multitask dock, while it
 /// goes.
 @property(nonatomic, weak) UIView *dockFlyer;
@@ -910,7 +912,12 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
     [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
         self.view.alpha = 0;
     } completion:^(BOOL finished) {
-        self.view.hidden = YES;
+        // Only hide if the fade ran out: a PiP stopped mid-fade has
+        // already unhidden the window, and this late completion must
+        // not hide it again (that would dissolve a split screen).
+        if (finished) {
+            self.view.hidden = YES;
+        }
     }];
 }
 
@@ -1134,6 +1141,22 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
         self.touchNotifyToken = token;
         self.isListeningForAppTouches = YES;
     }
+    // The app asking its scene for landscape (video fullscreen) or back:
+    // the request never reaches the host window, so it posts these.
+    NSString *landscapeName = [NSString stringWithFormat:@"%s%@.landscape", LC_GUEST_ORIENTATION_NOTIFICATION_PREFIX, self.dataUUID];
+    notify_register_dispatch(landscapeName.UTF8String, &token, dispatch_get_main_queue(), ^(int receivedToken) {
+        if (@available(iOS 16.0, *)) {
+            [LCWindowSnapManager.shared guestDidRequestLandscapeFullscreen:weakSelf];
+        }
+    });
+    self.guestLandscapeNotifyToken = token;
+    NSString *portraitName = [NSString stringWithFormat:@"%s%@.portrait", LC_GUEST_ORIENTATION_NOTIFICATION_PREFIX, self.dataUUID];
+    notify_register_dispatch(portraitName.UTF8String, &token, dispatch_get_main_queue(), ^(int receivedToken) {
+        if (@available(iOS 16.0, *)) {
+            [LCWindowSnapManager.shared guestDidRequestPortrait:weakSelf];
+        }
+    });
+    self.guestPortraitNotifyToken = token;
 }
 
 - (void)stopListeningForAppTouches {
@@ -1142,6 +1165,8 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
     }
     self.isListeningForAppTouches = NO;
     notify_cancel(self.touchNotifyToken);
+    notify_cancel(self.guestLandscapeNotifyToken);
+    notify_cancel(self.guestPortraitNotifyToken);
 }
 
 - (void)moveWindow:(UIPanGestureRecognizer*)sender {

@@ -9,6 +9,12 @@
 /// it's in comes to the front. A touch on the app goes straight to it, past
 /// LiveContainer.
 #define LC_WINDOW_TOUCHED_NOTIFICATION_PREFIX /* retrigger 22 */ "com.kdt.livecontainer.windowTouched."
+/// The Darwin notifications an app in a multitasking window posts when it
+/// asks its scene for landscape-only (video fullscreen) or back to
+/// portrait-inclusive orientations, followed by its container folder and
+/// ".landscape" / ".portrait". The request only reaches the guest scene,
+/// so LiveContainer hears it this way and can rotate for the guest.
+#define LC_GUEST_ORIENTATION_NOTIFICATION_PREFIX "com.kdt.livecontainer.guestOrientation."
 
 const char **_CFGetProgname(void);
 const char **_CFGetProcessPath(void);
@@ -62,4 +68,4 @@ static inline void swizzleClassMethod(Class class, SEL originalAction, SEL swizz
 @end
 
 // Retrigger build (queue timeout, round 3)
-// composite PiP build retrigger round 29 (queue timeout)
+// composite PiP build retrigger round 23 (queue timeout)

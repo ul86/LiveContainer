@@ -230,7 +230,13 @@ static PiPManager* sharedInstance = nil;
             if (guest.contentView) {
                 [guest.view insertSubview:guest.contentView atIndex:0];
                 guest.contentView.frame = guest.view.bounds;
-                guest.contentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+                // Never flexible here: that mask is the native-window
+                // live-resize signal, and AppSceneViewController stops
+                // syncing the guest scene's frame/orientation while it
+                // is set. Restoring with it left both halves stuck at
+                // their old scene size, so the next split laid the
+                // first app out landscape/double-width and overflowing.
+                guest.contentView.autoresizingMask = UIViewAutoresizingNone;
             }
             window.view.hidden = NO;
             window.view.alpha = 0;
@@ -277,7 +283,7 @@ static PiPManager* sharedInstance = nil;
             [guest.view insertSubview:guest.contentView atIndex:0];
             // Canvas frames carry split offsets; home is the guest bounds.
             guest.contentView.frame = guest.view.bounds;
-            guest.contentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            guest.contentView.autoresizingMask = UIViewAutoresizingNone; // see willStop: flexible mask disables scene frame sync
         }
         [guest setBackgroundNotificationEnabled:true];
         if (!restoredEarly) {

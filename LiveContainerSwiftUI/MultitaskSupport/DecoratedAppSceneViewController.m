@@ -1772,8 +1772,15 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
             [self.view layoutIfNeeded];
         } completion:nil];
     }
+    // Heal a guest whose content view still carries the flexible mask
+    // an earlier composite-PiP restore set: with it, the scene frame
+    // and orientation stop following the window, and this half keeps
+    // laying out at its old (often landscape) size, overflowing the
+    // split. Then sync size/orientation/insets together; an insets-only
+    // update would reset the content view to the stale scene frame.
+    self.appSceneVC.contentView.autoresizingMask = UIViewAutoresizingNone;
     __weak typeof(self) weakSelf = self;
-    [self.appSceneVC updateSettingsWithBlock:^(UIMutableApplicationSceneSettings *settings) {
+    [self.appSceneVC updateFrameWithSettingsBlock:^(UIMutableApplicationSceneSettings *settings) {
         [weakSelf applyWindowedInsetsToSettings:settings];
     }];
     [self updateMaximizeControl];
@@ -1787,6 +1794,9 @@ static NSNotificationName const LCWindowTouchedNotification = @"LCWindowTouchedN
 - (void)didLeavePhoneSplitAnimated:(BOOL)animated {
     self.snapSlot = LCWindowSnapSlotNone;
     self.isMaximized = YES;
+    // Same mask heal as didEnterPhoneSplitSlot:frame:, so filling the
+    // screen resyncs the guest scene instead of keeping the half's size.
+    self.appSceneVC.contentView.autoresizingMask = UIViewAutoresizingNone;
     // Undoes the dimming of a divider about to close it.
     self.view.alpha = 1;
     void (^changes)(void) = ^{

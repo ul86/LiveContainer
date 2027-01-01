@@ -73,3 +73,18 @@ additive and independent of the split internals beyond `_first`/`_second`.
   Fix: signTweaks skips TweakLoader.dylib (bundle-signed already), and
   LCBootstrap re-points the link at the current bundle loader on every
   guest launch, repairing a stale link or materialized copy automatically.
+- Split half laid out landscape/double-width after composite PiP
+  (2027-01-01 recording): PiP restore set the guests' contentView
+  autoresizingMask to flexible width/height. That mask is the
+  native-window live-resize signal — AppSceneViewController
+  viewWillLayoutSubviews skips updateFrameWithSettingsBlock while it
+  is set — so restored guests stopped syncing scene frame and
+  interface orientation to their window. A video guest stuck in
+  landscape then overflowed its split half (two-pane layout, title
+  overlap) while a freshly added second app looked fine. Fix:
+  restore with UIViewAutoresizingNone (the zC original never touched
+  the mask), heal the mask in didEnterPhoneSplitSlot/didLeave, and
+  sync frame+orientation+insets together on split entry instead of
+  an insets-only update that resets contentView to the stale scene
+  frame. Porting: keep the mask None for virtual-window guests;
+  only native-window mode (MultitaskAppWindow) may set it flexible.

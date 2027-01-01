@@ -62,4 +62,4 @@ static inline void swizzleClassMethod(Class class, SEL originalAction, SEL swizz
 @end
 
 // Retrigger build (queue timeout, round 3)
-// split periphery build retrigger round 22 (queue timeout)
+// composite PiP build retrigger round 23 (queue timeout)

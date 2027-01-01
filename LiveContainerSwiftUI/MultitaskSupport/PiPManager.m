@@ -33,6 +33,9 @@ API_AVAILABLE(ios(16.0))
 @property(nonatomic, strong) NSDictionary<NSValue*, NSValue*> *compositeFrames;
 @property(nonatomic) CGSize compositeSize;
 @property(nonatomic) BOOL audioSessionActivated;
+/// Composite only: both halves were already put back at their split
+/// positions in willStop, so didStop only clears state.
+@property(nonatomic) BOOL compositeGuestsRestoredEarly;
 @end
 
 
@@ -104,6 +107,7 @@ static PiPManager* sharedInstance = nil;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)([self.pipController isPictureInPictureActive] * 0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         self.displayingVC = vc;
+        self.compositeGuestsRestoredEarly = NO;
         self.displayingVCs = [self guestsForPiPWithVC:vc];
         self.pipVideoCallViewController = [AVPictureInPictureVideoCallViewController new];
         if (self.isComposite) {
@@ -208,6 +212,41 @@ static PiPManager* sharedInstance = nil;
 
 - (void)pictureInPictureControllerWillStopPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
     if (pictureInPictureController != self.pipController) return;
+    if (self.isComposite) {
+        // Put both halves back now, at their final split positions, in
+        // one transaction with animations off, then fade them in together.
+        // Leaving the content views on the composite canvas until didStop
+        // made the system restore animation stretch the canvas toward the
+        // source half while the empty windows faded in underneath: the
+        // halves overlapped mid-animation, black showed on the side the
+        // canvas had not reached, and everything jumped on landing.
+        // Backdrop/divider return first so no black shows behind them.
+        LCWindowSnapManager.shared.compositePiPActive = NO;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        for (AppSceneViewController *guest in self.displayingVCs) {
+            guest.shouldIgnoreSceneUpdates = NO;
+            DecoratedAppSceneViewController *window = (id)guest.delegate;
+            if (guest.contentView) {
+                [guest.view insertSubview:guest.contentView atIndex:0];
+                guest.contentView.frame = guest.view.bounds;
+                guest.contentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            }
+            window.view.hidden = NO;
+            window.view.alpha = 0;
+            [window updateVerticalConstraints];
+            [window.view layoutIfNeeded];
+        }
+        [CATransaction commit];
+        self.compositeGuestsRestoredEarly = YES;
+        NSArray<AppSceneViewController*> *guests = self.displayingVCs;
+        [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
+            for (AppSceneViewController *guest in guests) {
+                ((DecoratedAppSceneViewController *)guest.delegate).view.alpha = 1;
+            }
+        } completion:nil];
+        return;
+    }
     for (AppSceneViewController *guest in self.displayingVCs) {
         guest.shouldIgnoreSceneUpdates = NO;
         [(DecoratedAppSceneViewController *)guest.delegate unminimizeWindowPiP];
@@ -223,24 +262,33 @@ static PiPManager* sharedInstance = nil;
 - (void)restoreGuestsAfterPiP {
     if (!self.displayingVCs.count) return;
     NSArray<AppSceneViewController*> *guests = self.displayingVCs;
+    BOOL restoredEarly = self.compositeGuestsRestoredEarly;
     // Clear first: re-entrant callbacks see no guests and no-op.
     self.displayingVC = nil;
     self.displayingVCs = nil;
     self.compositeFrames = nil;
+    self.compositeGuestsRestoredEarly = NO;
+    // Backdrop/divider back before the halves, so no black shows behind
+    // them while they return. No-op when willStop already restored them.
+    LCWindowSnapManager.shared.compositePiPActive = NO;
     for (AppSceneViewController *guest in guests) {
         guest.shouldIgnoreSceneUpdates = NO;
-        if (guest.contentView) {
+        if (!restoredEarly && guest.contentView) {
             [guest.view insertSubview:guest.contentView atIndex:0];
+            // Canvas frames carry split offsets; home is the guest bounds.
+            guest.contentView.frame = guest.view.bounds;
+            guest.contentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         }
         [guest setBackgroundNotificationEnabled:true];
-        [(DecoratedAppSceneViewController *)guest.delegate unminimizeWindowPiP];
+        if (!restoredEarly) {
+            [(DecoratedAppSceneViewController *)guest.delegate unminimizeWindowPiP];
+        }
         // resize if needed (eg orientation differs)
         [(DecoratedAppSceneViewController *)guest.delegate updateVerticalConstraints];
     }
     // Both halves are back; visibility changes mean the usual thing
     // again. Sync once so the divider catches up on anything the
     // composite suppression skipped while PiP was up.
-    LCWindowSnapManager.shared.compositePiPActive = NO;
     [LCWindowSnapManager.shared windowVisibilityDidChange];
 
     self.pipVideoCallContentView.transform = CGAffineTransformIdentity;

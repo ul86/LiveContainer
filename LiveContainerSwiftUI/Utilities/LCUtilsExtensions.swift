@@ -41,6 +41,14 @@ extension LCUtils {
                 continue
             }
             let name = fileURL.lastPathComponent
+            // TweakLoader is our own loader: a symlink into the app bundle,
+            // already signed with the bundle. Signing it here copies through
+            // the symlink and renames a regular file over it, freezing an
+            // old loader in the tweaks folder that later LC updates never
+            // refresh (guest-side split/Home-button hooks silently revert).
+            if name == "TweakLoader.dylib" {
+                continue
+            }
             let baseName = name.hasSuffix(".disabled") ? String(name.dropLast(".disabled".count)) : name
             if(fileType == FileAttributeType.typeDirectory) {
                 if(!baseName.hasSuffix(".framework")) {

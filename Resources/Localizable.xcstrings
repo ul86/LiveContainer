@@ -18598,6 +18598,29 @@
         }
       }
     },
+    "lc.multitask.exitSplit" : {
+      "comment" : "Window menu item that leaves the iPhone split screen for good",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit Split Screen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出分屏"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出分屏"
+          }
+        }
+      }
+    },
     "lc.multitask.scale" : {
       "comment" : "It's in a slider that changes the scale (like DPI) for multitasking apps",
       "extractionState" : "stale",

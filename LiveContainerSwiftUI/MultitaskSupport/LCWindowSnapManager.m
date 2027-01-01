@@ -46,6 +46,7 @@ static const CGFloat LCPhoneSplitDismissAlpha = 0.45;
 static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 
 @interface LCWindowSnapManager () <LCSplitDividerViewDelegate>
+- (void)forgetRememberedPhoneSplit;
 @end
 
 @implementation LCWindowSnapManager {
@@ -68,6 +69,20 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     CGFloat _fingerRatio;
     BOOL _awaitingSecond;
     NSString *_announcedFirstUUID;
+    /// On iPhone: the split pair one half of which was minimized into the
+    /// dock, and their share of the screen, so opening either app again
+    /// puts both back in their halves. Forgotten when the split is left
+    /// for good: divider dragged to the end, green button, window menu,
+    /// a new split, or either app closing.
+    __weak DecoratedAppSceneViewController *_rememberedFirst;
+    __weak DecoratedAppSceneViewController *_rememberedSecond;
+    CGFloat _rememberedRatio;
+    /// The next half to hide leaves the split for good, so it must not
+    /// be remembered on its way into the dock.
+    BOOL _dissolvePhoneSplitExplicitly;
+    /// A remembered pair is coming back: unhiding one half while the
+    /// other is still in the dock must not dissolve it again.
+    BOOL _restoringRememberedPhoneSplit;
 }
 
 + (BOOL)usesPhoneLayout {
@@ -88,6 +103,27 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     _ratio = 0.5;
     _selectionFeedback = [UISelectionFeedbackGenerator new];
     return self;
+}
+
+/// Composite PiP hides both split windows; the black backdrop behind
+/// them and the divider must go with them, or they cover the host's
+/// app list with a black screen (single-app PiP has no backdrop, so
+/// minimizing reveals the app list). The split itself stays intact:
+/// clearing the flag brings backdrop and divider back for the halves'
+/// return, and PiPManager then syncs visibility as before.
+- (void)setCompositePiPActive:(BOOL)compositePiPActive {
+    if (_compositePiPActive == compositePiPActive) return;
+    _compositePiPActive = compositePiPActive;
+    _phoneBackdrop.hidden = compositePiPActive;
+    _divider.hidden = compositePiPActive;
+    if (!compositePiPActive && LCWindowSnapManager.usesPhoneLayout) {
+        // A layout pass during PiP may have removed backdrop/divider
+        // outright; put them back under the returning halves.
+        UIView *hostView = _first.view.superview ?: _second.view.superview;
+        if (hostView && (!_phoneBackdrop.superview || !_divider.superview)) {
+            [self updatePhoneSplitInView:hostView];
+        }
+    }
 }
 
 #pragma mark - Geometry
@@ -315,6 +351,9 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     }
     // On iPhone the app left in the other half fills the screen.
     if (LCWindowSnapManager.usesPhoneLayout) {
+        if (_rememberedFirst == window || _rememberedSecond == window) {
+            [self forgetRememberedPhoneSplit];
+        }
         if (_first == window || _second == window) {
             [self removePhoneSplitWindow:window];
         }
@@ -446,7 +485,7 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
 - (void)windowVisibilityDidChange {
     // Composite PiP hides both halves at once; the split screen stays
     // intact underneath for when PiP stops.
-    if (self.compositePiPActive) return;
+    if (self.compositePiPActive || _restoringRememberedPhoneSplit) return;
     // On iPhone an app of the split screen going into the dock leaves it,
     // and fills the screen when it comes back. The other app fills the
     // screen now.
@@ -455,6 +494,20 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
         DecoratedAppSceneViewController *second = _second;
         DecoratedAppSceneViewController *hidden = first.view.hidden ? first : (second.view.hidden ? second : nil);
         if (hidden) {
+            // Minimizing one half remembers the pair, so opening either
+            // app again restores the split as it was. Leaving for good
+            // (divider to the end, green button, window menu) says so
+            // first and is forgotten instead.
+            if (first && second) {
+                if (_dissolvePhoneSplitExplicitly) {
+                    [self forgetRememberedPhoneSplit];
+                } else {
+                    _rememberedFirst = first;
+                    _rememberedSecond = second;
+                    _rememberedRatio = _ratio;
+                }
+            }
+            _dissolvePhoneSplitExplicitly = NO;
             [self removePhoneSplitWindow:hidden];
             [hidden didLeavePhoneSplitAnimated:NO];
             return;
@@ -516,10 +569,16 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     [self snapPhoneWindow:window toSlot:LCWindowSnapSlotFirst];
 }
 
+- (void)forgetRememberedPhoneSplit {
+    _rememberedFirst = nil;
+    _rememberedSecond = nil;
+}
+
 - (void)cancelPhoneSplit {
     // No second app is coming now; a pending request must not outlive
     // the split it was made for.
     [self cancelPhoneSplitRequest];
+    [self forgetRememberedPhoneSplit];
     DecoratedAppSceneViewController *first = _first;
     if (!first || _second) {
         return;
@@ -534,9 +593,46 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
         [self cancelPhoneSplit];
         return;
     }
-    // Its going into the dock takes it out of the split screen, and this
-    // one fills the screen.
+    // Its going into the dock takes it out of the split screen for good,
+    // and this one fills the screen.
+    _dissolvePhoneSplitExplicitly = YES;
     [other minimizeWindow];
+    _dissolvePhoneSplitExplicitly = NO;
+}
+
+- (BOOL)restoreRememberedPhoneSplitForWindow:(DecoratedAppSceneViewController *)window {
+    DecoratedAppSceneViewController *first = _rememberedFirst;
+    DecoratedAppSceneViewController *second = _rememberedSecond;
+    if (!LCWindowSnapManager.usesPhoneLayout || !first || !second
+        || (window != first && window != second)) {
+        return NO;
+    }
+    UIView *hostView = window.view.superview;
+    if (!hostView || first.view.superview != hostView || second.view.superview != hostView) {
+        return NO;
+    }
+    // Already back together, as when PiP stopped over an intact split.
+    if (_first == first && _second == second) {
+        [self forgetRememberedPhoneSplit];
+        return NO;
+    }
+    [self cancelPhoneSplitRequest];
+    [self forgetRememberedPhoneSplit];
+    _first = first;
+    _second = second;
+    _ratio = _rememberedRatio;
+    // Both back in their halves at once, over whatever showed meanwhile;
+    // the one that was in the dock fades in where it goes.
+    [hostView bringSubviewToFront:first.view];
+    [hostView bringSubviewToFront:second.view];
+    _restoringRememberedPhoneSplit = YES;
+    [first didEnterPhoneSplitSlot:LCWindowSnapSlotFirst frame:[self frameForSlot:LCWindowSnapSlotFirst inView:hostView]];
+    [second didEnterPhoneSplitSlot:LCWindowSnapSlotSecond frame:[self frameForSlot:LCWindowSnapSlotSecond inView:hostView]];
+    _restoringRememberedPhoneSplit = NO;
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    [self updatePhoneSplitInView:hostView];
+    [self keepDividerOnTopInView:hostView];
+    return YES;
 }
 
 - (BOOL)prepareToAddPhoneSplitAppInView:(UIView *)hostView {
@@ -574,6 +670,8 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
     if (!hostView || slot == LCWindowSnapSlotNone) {
         return;
     }
+    // A split being formed now supersedes any remembered pair.
+    [self forgetRememberedPhoneSplit];
     NSMutableArray<DecoratedAppSceneViewController *> *leaving = [NSMutableArray array];
     for (DecoratedAppSceneViewController *other in @[_first ?: (id)NSNull.null, _second ?: (id)NSNull.null]) {
         if ((id)other == NSNull.null || other == window) {
@@ -717,7 +815,11 @@ static const NSTimeInterval LCPhoneSplitRequestLifetime = 30.0;
         }
         _fingerRatio = _ratio;
         if (leaving) {
+            // Dragged to the end: the split is left for good, not
+            // remembered for restoring.
+            _dissolvePhoneSplitExplicitly = YES;
             [leaving minimizeWindow];
+            _dissolvePhoneSplitExplicitly = NO;
             return;
         }
         [self updatePhoneSplitDismissHint];

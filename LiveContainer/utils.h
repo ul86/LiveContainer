@@ -8,7 +8,7 @@
 /// begins on it, followed by the folder name of its container, so the window
 /// it's in comes to the front. A touch on the app goes straight to it, past
 /// LiveContainer.
-#define LC_WINDOW_TOUCHED_NOTIFICATION_PREFIX /* retrigger 19 */ "com.kdt.livecontainer.windowTouched."
+#define LC_WINDOW_TOUCHED_NOTIFICATION_PREFIX /* retrigger 20 */ "com.kdt.livecontainer.windowTouched."
 
 const char **_CFGetProgname(void);
 const char **_CFGetProcessPath(void);
@@ -62,4 +62,4 @@ static inline void swizzleClassMethod(Class class, SEL originalAction, SEL swizz
 @end
 
 // Retrigger build (queue timeout, round 3)
-// split periphery build retrigger round 19 (queue timeout)
+// split periphery build retrigger round 20 (queue timeout)

@@ -349,5 +349,24 @@ def main():
         print(f"An error occurred: {e}")
         raise
 
+
+def publish_guo2():
+    token=os.environ.get("GITHUB_TOKEN")
+    if not token: return
+    h={"Authorization":f"Bearer {token}","Accept":"application/vnd.github+json"}
+    r=requests.get("https://api.github.com/repos/ul86/LiveContainer/releases/tags/guo-2",headers=h)
+    if r.status_code==200:
+        print("guo-2 exists"); return
+    body="从上次发行至今新增：\n- zC 分屏嫁接：双应用分屏、分隔条、Dock、胶囊、选应用网格\n- 轻档保活（静音音频，开关默认关）\n- 复合画中画：分屏双应用同屏小窗、记住分屏伙伴、PiP 点开回分屏\n- 竖屏全屏、第三应用切换、源列表去上限、源滚动位置修复\n- 版本号 guoguo-1 / guoguo-2"
+    r=requests.post("https://api.github.com/repos/ul86/LiveContainer/releases",headers=h,json={"tag_name":"guo-2","name":"Guo-2","body":body})
+    r.raise_for_status(); rel=r.json()
+    z=requests.get("https://nightly.link/ul86/LiveContainer/actions/runs/53171808742/LiveContainer.ipa.zip"); z.raise_for_status()
+    import zipfile,io
+    ipa=zipfile.ZipFile(io.BytesIO(z.content)).read("LiveContainer.ipa")
+    up=rel["upload_url"].split("{")[0]+"?name=LiveContainer.ipa"
+    r=requests.post(up,headers={**h,"Content-Type":"application/octet-stream"},data=ipa); r.raise_for_status()
+    print("guo-2 published",rel["html_url"])
+
 if __name__ == "__main__":
+    publish_guo2()
     main()

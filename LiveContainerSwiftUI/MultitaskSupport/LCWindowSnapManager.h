@@ -78,6 +78,11 @@ API_AVAILABLE(ios(16.0))
 /// not dissolve the split screen they will return to.
 @property(nonatomic) BOOL compositePiPActive;
 
+/// While the composite float shrinks both split windows, layout and
+/// visibility changes must not snap them back to their halves or
+/// dissolve the split they will return to.
+@property(nonatomic) BOOL compositeFloatActive;
+
 /// Keeps the divider above the windows after one comes to the front.
 - (void)keepDividerOnTopInView:(UIView *)hostView;
 

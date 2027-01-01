@@ -153,6 +153,15 @@ final class AltStoreSourcesViewModel: ObservableObject {
     @Published private(set) var sources: [SourceItem] = []
     @Published var isRefreshingAll = false
     private let defaultsKey = "LCAltStoreSourceURLs"
+    // guoguo-3: source list lived in UserDefaults.standard, so a
+    // reinstall / re-sign with a fresh container lost every source
+    // (merged source "disappeared") while apps in the App Group
+    // survived. Persist in the App Group defaults, read standard as
+    // legacy fallback, and seed Guo's merged source back if missing
+    // (unless Guo removed it on purpose, tracked by the flag below).
+    private let mergedSourceURL = URL(string: "https://gist.githubusercontent.com/ul86/a384e558a09b720a1e1e75ba03bdbade/raw/source.json")!
+    private let mergedSourceRemovedKey = "LCGuoguoMergedSourceRemoved"
+    private var sharedDefaults: UserDefaults { LCUtils.appGroupUserDefault }
 
     private let cacheDirectoryName = "AltStoreSourceCache"
     private var hasLoadedSources = false
@@ -175,6 +184,9 @@ final class AltStoreSourcesViewModel: ObservableObject {
             return "lc.sources.error.duplicate".loc
         }
         
+        if normalizedURL == mergedSourceURL {
+            sharedDefaults.set(false, forKey: mergedSourceRemovedKey)
+        }
         sources.append(SourceItem(url: normalizedURL, isLoading: true))
         persistSources()
         await refreshSource(url: normalizedURL)
@@ -182,6 +194,9 @@ final class AltStoreSourcesViewModel: ObservableObject {
     }
     
     func removeSource(_ item: SourceItem) {
+        if item.url == mergedSourceURL {
+            sharedDefaults.set(true, forKey: mergedSourceRemovedKey)
+        }
         sources.removeAll { $0.id == item.id }
         persistSources()
         removeCache(for: item.url)
@@ -208,16 +223,15 @@ final class AltStoreSourcesViewModel: ObservableObject {
         }
         sources[index].isLoading = true
         sources[index].error = nil
-        let previousData = cachedData(for: url)
         do {
             let (source, data) = try await AltStoreSourceLoader.load(from: url)
             guard let sourceIndex = sources.firstIndex(where: { $0.url == url }) else {
                 return
             }
-            if let previousData, previousData == data {
-                sources[sourceIndex].isLoading = false
-                return
-            }
+            // guoguo-3: always assign the decoded source. The old
+            // cache-equal early return left `source` nil (blank /
+            // missing source) when the cache existed but had not
+            // been decoded into the item.
             sources[sourceIndex].source = source
             sources[sourceIndex].isLoading = false
             storeCache(data, for: url)
@@ -230,10 +244,20 @@ final class AltStoreSourcesViewModel: ObservableObject {
     }
     
     private func loadStoredSources() {
-        let defaults = UserDefaults.standard
-        let stored = defaults.array(forKey: defaultsKey) as? [String] ?? []
-        let urls = stored.compactMap { URL(string: $0) }
+        // guoguo-3: App Group first, legacy standard defaults as
+        // fallback (pre-guoguo-3 installs), merged source seeded
+        // back if missing and not deliberately removed.
+        var stored = sharedDefaults.array(forKey: defaultsKey) as? [String] ?? []
+        if stored.isEmpty {
+            stored = UserDefaults.standard.array(forKey: defaultsKey) as? [String] ?? []
+        }
+        var urls = stored.compactMap { URL(string: $0) }
+        if !urls.contains(mergedSourceURL),
+           !sharedDefaults.bool(forKey: mergedSourceRemovedKey) {
+            urls.insert(mergedSourceURL, at: 0)
+        }
         self.sources = urls.map { SourceItem(url: $0, isLoading: false) }
+        persistSources()
         for index in sources.indices {
             let url = sources[index].url
             if let data = cachedData(for: url),
@@ -245,6 +269,7 @@ final class AltStoreSourcesViewModel: ObservableObject {
     
     private func persistSources() {
         let urls = sources.map { $0.url.absoluteString }
+        sharedDefaults.set(urls, forKey: defaultsKey)
         UserDefaults.standard.set(urls, forKey: defaultsKey)
     }
     
@@ -546,7 +571,6 @@ struct LCSourcesView: View {
                         .padding(.vertical)
                     }
                     // guoguo-2: keep scroll position on return; expanded state already kept.
-                    }
                     }
                 }
             }

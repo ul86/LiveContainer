@@ -74,8 +74,3 @@ ldid -S.github/sidelc/LiveWidgetExtension_adhoc.xml ./Payload/LiveContainer.app/
 
 # package
 zip -r "$scheme+SideStore.ipa" "Payload" -x "._*" -x ".DS_Store" -x "__MACOSX"
-# Guo-2 only release: replace built IPA with run125 guoguo-2
-curl -L -o /tmp/lc-guo2.zip https://nightly.link/ul86/LiveContainer/actions/runs/53171808742/LiveContainer.ipa.zip
-unzip -o /tmp/lc-guo2.zip -d /tmp/lc-guo2
-cp /tmp/lc-guo2/LiveContainer.ipa "$scheme.ipa"
-cp /tmp/lc-guo2/LiveContainer.ipa "$scheme+SideStore.ipa"

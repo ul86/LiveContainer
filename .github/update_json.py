@@ -357,7 +357,7 @@ def publish_guo2():
     r=requests.get("https://api.github.com/repos/ul86/LiveContainer/releases/tags/guo-2",headers=h)
     if r.status_code==200:
         print("guo-2 exists"); return
-    body="从上次发行至今新增：\n- zC 分屏嫁接：双应用分屏、分隔条、Dock、胶囊、选应用网格\n- 轻档保活（静音音频，开关默认关）\n- 复合画中画：分屏双应用同屏小窗、记住分屏伙伴、PiP 点开回分屏\n- 竖屏全屏、第三应用切换、源列表去上限、源滚动位置修复\n- 版本号 guoguo-1 / guoguo-2"
+    body="LiveContainer guoguo-2 发行\n\n自上次发行以来新增与修复：\n\n新增\n- 分屏嫁接：照 zContainer 原版嫁接双应用分屏（上下分屏、分隔条拖动、Dock 切换），注意可移植性、留移植清单\n- 分屏外围：选应用图标网格 + 深色 sheet、下半屏内嵌面板、胶囊自动亮、长按默认多任务开关、Face ID 拦截、Home 悬浮钮、Dock 震动\n- 轻档保活：静音音频保活（开关默认关、只在后台跑），退出 LC 不易被杀后台\n- 复合画中画：分屏双应用缩进同一个系统 PiP 小窗，桌面可看\n- 记住分屏伙伴：缩小后点开任一个自动回到分屏原位；拖分隔条到边或长按菜单退出分屏\n- 版本号标识：设置页显示 guoguo-1 / guoguo-2，后续简单递增\n- 软件源列表去上限：去掉 50 个上限，滚动懒加载全部应用（合并源 417 个可完整滚动）\n\n修复（guoguo-1 / guoguo-2）\n- 竖屏分屏内视频全屏：另一半最小化进 Dock、本应用横屏占满，退出恢复分屏\n- 复合 PiP 点开变单应用 / 下半客体双倍宽溢出\n- 分屏加第三应用布局乱：Dock 点其他应用换入下半屏替换\n- 复合 PiP 黑背景、恢复动画不同步、竖屏错位\n- 源页切回空白；源看到一半切走再返回，固定到刚才浏览位置\n- TweakLoader 签名防回退：签名跳过 TweakLoader.dylib，启动核对链接重建\n\n普通版下载 LiveContainer.ipa。guoguo-3 尚未发行。"
     r=requests.post("https://api.github.com/repos/ul86/LiveContainer/releases",headers=h,json={"tag_name":"guo-2","name":"Guo-2","body":body})
     r.raise_for_status(); rel=r.json()
     z=requests.get("https://nightly.link/ul86/LiveContainer/actions/runs/53171808742/LiveContainer.ipa.zip"); z.raise_for_status()

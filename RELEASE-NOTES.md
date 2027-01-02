@@ -20,3 +20,5 @@
 - TweakLoader 签名防回退：签名跳过 TweakLoader.dylib，启动核对链接重建
 
 普通版下载 LiveContainer.ipa，带 SideStore 版下载 LiveContainer+SideStore.ipa。
+
+guoguo-3 尚未发行，nightly 恢复 guoguo-2。
